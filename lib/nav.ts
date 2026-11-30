@@ -1,6 +1,7 @@
 import {
   Bell,
   FileText,
+  Globe,
   FolderKanban,
   Landmark,
   LayoutDashboard,
@@ -45,6 +46,8 @@ export const navItems: NavItem[] = [
   { label: 'Proveedores', href: '/proveedores', icon: Truck },
   { label: 'Mantenimientos', href: '/mantenimientos', icon: Wrench },
   { label: 'Tickets', href: '/tickets', icon: Ticket },
+  // Visitas de digitalamenities.com.ar (paso 29).
+  { label: 'Web', href: '/web', icon: Globe },
   { label: 'Notas e ideas', href: '/notas', icon: StickyNote },
   { label: 'Alertas', href: '/alertas', icon: Bell },
 ]
