@@ -169,7 +169,11 @@ as $$
   );
 $$;
 
+-- Supabase le da EXECUTE a anon directamente (no vía public), así que hay
+-- que sacárselo a anon por nombre. Igual no vería nada: la tabla solo la
+-- leen los autenticados.
 revoke all on function resumen_web(int) from public;
+revoke all on function resumen_web(int) from anon;
 grant execute on function resumen_web(int) to authenticated;
 
 
