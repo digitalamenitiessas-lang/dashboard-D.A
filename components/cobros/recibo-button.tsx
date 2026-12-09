@@ -16,17 +16,20 @@ import { entregarRecibo, numeroFormateado, precargarPdf, type Recibo } from '@/l
  * y se va. Meterlo en el store obligaría a cargar la tabla entera en cada
  * arranque para algo que se usa una vez por cobro.
  *
- * La emisión la hace `emitir_recibo()` en la base y no este componente:
- * así el número correlativo y la foto de los importes salen de un solo
- * lugar, y dos personas tocando el botón a la vez no se pisan. La función
- * es idempotente por cobro — si ya tiene recibo, devuelve el que hay.
+ * La emisión la hace la base y no este componente: `emitir_recibo()` para
+ * un pago y `emitir_recibo_mantenimiento()` para un cobro de
+ * mantenimiento (paso 30). Así el número correlativo y la foto de los
+ * importes salen de un solo lugar, y dos personas tocando el botón a la
+ * vez no se pisan. Las dos son idempotentes por cobro: si ya tiene
+ * recibo, devuelven el que hay.
  */
 
 /** La fila de `recibos` como la devuelve PostgREST. */
 interface ReciboRow {
   id: string
   numero: number
-  payment_id: string
+  payment_id: string | null
+  maintenance_charge_id?: string | null
   emitido_on: string
   cliente_nombre: string
   concepto: string
@@ -46,6 +49,7 @@ function mapRecibo(r: ReciboRow): Recibo {
     id: r.id,
     numero: r.numero,
     paymentId: r.payment_id,
+    maintenanceChargeId: r.maintenance_charge_id ?? null,
     emitidoOn: r.emitido_on,
     clienteNombre: r.cliente_nombre,
     concepto: r.concepto,
@@ -59,12 +63,17 @@ function mapRecibo(r: ReciboRow): Recibo {
   }
 }
 
+/** De qué cobro sale el recibo: un pago o un cobro de mantenimiento. */
+export type CobroDelRecibo =
+  | { kind: 'payment'; id: string }
+  | { kind: 'maintenance'; id: string }
+
 export function ReciboButton({
-  paymentId,
+  cobro,
   concepto,
   className,
 }: {
-  paymentId: string
+  cobro: CobroDelRecibo
   /** Sólo para la etiqueta accesible: «Recibo de …». */
   concepto: string
   className?: string
@@ -83,13 +92,21 @@ export function ReciboButton({
     setTrabajando(true)
     try {
       const supabase = createClient()
-      const { data, error } = await supabase
-        .rpc('emitir_recibo', { p_payment_id: paymentId })
-        .single<ReciboRow>()
+      const { data, error } = await (cobro.kind === 'payment'
+        ? supabase.rpc('emitir_recibo', { p_payment_id: cobro.id })
+        : supabase.rpc('emitir_recibo_mantenimiento', { p_charge_id: cobro.id })
+      ).single<ReciboRow>()
 
       if (error || !data) {
+        // Sin el paso 30 la función de mantenimiento no existe: que se
+        // entienda qué falta en vez de mostrar el error crudo de PostgREST.
+        const falta =
+          cobro.kind === 'maintenance' && error?.code === 'PGRST202'
+            ? 'Falta correr supabase/30_recibos_de_mantenimiento.sql.'
+            : null
         toast.error('No se pudo emitir el recibo', {
-          description: error?.message ?? 'La base no devolvió el comprobante.',
+          description:
+            falta ?? error?.message ?? 'La base no devolvió el comprobante.',
         })
         return
       }

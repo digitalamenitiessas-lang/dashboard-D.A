@@ -40,6 +40,7 @@ import {
   EditMaintenanceDialog,
 } from '@/components/mantenimientos/maintenance-dialogs'
 import { WhatsappButton } from '@/components/shared/whatsapp-button'
+import { ReciboButton } from '@/components/cobros/recibo-button'
 import { mensajeMantenimientoVencido } from '@/lib/mensajes'
 import { useStore } from '@/lib/store'
 import {
@@ -440,6 +441,9 @@ export default function MantenimientosPage() {
                 <TableHead className="text-right">Importe</TableHead>
                 <TableHead>Medio</TableHead>
                 <TableHead nowrap={false}>Comprobante</TableHead>
+                <TableHead stickyRight className="text-right">
+                  Recibo
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -475,6 +479,16 @@ export default function MantenimientosPage() {
                     className="max-w-56 break-words text-muted-foreground"
                   >
                     {charge.receipt ?? '—'}
+                  </TableCell>
+                  {/* La fila entera abre «Corregir cobro»: el click del
+                      recibo no tiene que llegar hasta ahí. */}
+                  <TableCell stickyRight onClick={(e) => e.stopPropagation()}>
+                    <div className="flex justify-end">
+                      <ReciboButton
+                        cobro={{ kind: 'maintenance', id: charge.id }}
+                        concepto={`Mantenimiento · ${projectName(charge.projectId)}`}
+                      />
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}

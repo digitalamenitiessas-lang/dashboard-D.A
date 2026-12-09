@@ -54,7 +54,10 @@ import type { Currency, Payment, PaymentMethod } from '@/lib/types'
  * payments are editable, since a maintenance charge belongs to its plan.
  */
 interface CobroRow {
+  /** Clave de la fila: lleva prefijo porque mezcla dos tablas. */
   id: string
+  /** El id del pago o del cobro de mantenimiento, sin prefijo. */
+  sourceId: string
   kind: 'payment' | 'maintenance'
   /** Null = cobro de un servicio que no corresponde a ningún proyecto. */
   projectId: string | null
@@ -107,6 +110,7 @@ export default function CobrosPage() {
   const rows = React.useMemo<CobroRow[]>(() => {
     const fromPayments: CobroRow[] = payments.map((pay) => ({
       id: `pay-${pay.id}`,
+      sourceId: pay.id,
       kind: 'payment',
       projectId: pay.projectId,
       concept: pay.concept,
@@ -120,6 +124,7 @@ export default function CobrosPage() {
 
     const fromMaintenance: CobroRow[] = maintenanceCharges.map((charge) => ({
       id: `mnt-${charge.id}`,
+      sourceId: charge.id,
       kind: 'maintenance',
       projectId: charge.projectId,
       concept: 'Mantenimiento',
@@ -319,12 +324,14 @@ export default function CobrosPage() {
                         el final para encontrarlo. */}
                     <TableCell stickyRight>
                       <div className="flex items-center justify-end gap-2">
+                        {/* Todo lo que se cobra lleva recibo, sea un pago o
+                            un cobro de mantenimiento. */}
+                        <ReciboButton
+                          cobro={{ kind: row.kind, id: row.sourceId }}
+                          concepto={`${row.concept} · ${projectName(row.projectId)}`}
+                        />
                         {payment ? (
                           <>
-                            <ReciboButton
-                              paymentId={payment.id}
-                              concepto={row.concept}
-                            />
                             <Button
                               size="icon-sm"
                               variant="ghost"

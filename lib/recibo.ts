@@ -35,7 +35,9 @@ export { precargarPdf } from './pdf'
 export interface Recibo {
   id: string
   numero: number
-  paymentId: string
+  /** El cobro que respalda: un pago o un cobro de mantenimiento, uno solo. */
+  paymentId: string | null
+  maintenanceChargeId: string | null
   emitidoOn: string
   clienteNombre: string
   concepto: string
