@@ -21,7 +21,12 @@ import { CotizacionHint } from '@/components/shared/cotizacion-hint'
 import { sugerenciaParaCobro, useCotizacion } from '@/lib/cotizacion'
 import { useStore } from '@/lib/store'
 import { formatMoney } from '@/lib/format'
-import { estadoFactura, saldoFactura } from '@/lib/facturas'
+import {
+  aplicadoDelCobro,
+  conversionDelCobro,
+  estadoFactura,
+  saldoFactura,
+} from '@/lib/facturas'
 import type { Currency, Payment, PaymentMethod } from '@/lib/types'
 
 const methods: PaymentMethod[] = [
@@ -77,15 +82,24 @@ export function EditPaymentDialog({
   }, [currency, accountId, accounts])
 
   const project = projects.find((p) => p.id === payment.projectId)
-  /** ¿Este cobro entró en una moneda distinta a la que se cotizó? */
-  const otraMoneda = !!project && currency !== project.currency
+  const facturaElegida = facturas.find((f) => f.id === facturaId) ?? null
+
+  /**
+   * ¿Hace falta decir a cuánto equivale? Igual que en el alta: contra lo
+   * que el cobro salda —la factura o, si no hay, el proyecto—.
+   */
+  const conversion = project
+    ? conversionDelCobro(currency, Number(amount), project, facturaElegida)
+    : null
+  const monedaContra = conversion?.tipo === 'manual' ? conversion.contra : null
+  const otraMoneda = monedaContra !== null
 
   // Sugerencia del BNA para calcular el equivalente sin sacar la
   // calculadora. Es la de venta: el cliente compro la moneda de la deuda.
   const cotizacion = useCotizacion()
   const sugerencia =
-    otraMoneda && Number(amount) > 0
-      ? sugerenciaParaCobro(project.currency, currency, cotizacion)
+    monedaContra && Number(amount) > 0
+      ? sugerenciaParaCobro(monedaContra, currency, cotizacion)
       : null
 
   /**
@@ -122,7 +136,7 @@ export function EditPaymentDialog({
       concept: concept.trim(),
       amount: Number(amount),
       currency,
-      appliedAmount: otraMoneda ? Number(applied) : null,
+      appliedAmount: aplicadoDelCobro(conversion, applied),
       facturaId: facturaId || null,
       paidDate,
       method: (method || null) as PaymentMethod | null,
@@ -218,22 +232,30 @@ export function EditPaymentDialog({
                   en otra moneda sin equivalente: hasta ahora no descontaban
                   nada de la deuda y no había forma de decirle al sistema a
                   cuánto equivalían. */}
-              {otraMoneda && project ? (
+              {conversion?.tipo === 'automatica' && project ? (
+                <p className="text-xs text-muted-foreground text-pretty">
+                  Descuenta {formatMoney(conversion.aplicado, project.currency)}{' '}
+                  de lo cotizado, con la cotización de la factura.
+                </p>
+              ) : null}
+
+              {monedaContra && project ? (
                 <div className="flex flex-col gap-2 rounded-xl border border-neon-blue/25 bg-neon-blue/[0.06] p-3">
                   <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
-                    El proyecto está cotizado en{' '}
+                    {facturaElegida ? 'La factura' : 'El proyecto'} está en{' '}
                     <span className="font-medium text-foreground">
-                      {project.currency}
+                      {monedaContra}
                     </span>{' '}
-                    y este cobro entró en{' '}
+                    y este pago entró en{' '}
                     <span className="font-medium text-foreground">
                       {currency}
                     </span>
-                    .
+                    : para descontarlo de la deuda hace falta saber a cuánto
+                    equivale.
                   </p>
                   <Field>
                     <FieldLabel htmlFor="epay-applied">
-                      Equivale a ({project.currency})
+                      Equivale a ({monedaContra})
                     </FieldLabel>
                     <MoneyInput
                       id="epay-applied"

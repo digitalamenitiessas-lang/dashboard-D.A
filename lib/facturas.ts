@@ -122,6 +122,61 @@ export function monedaDeSaldo(
   return null
 }
 
+/**
+ * Qué conversión pide un cobro al cargarlo.
+ *
+ * Se compara contra lo que el cobro SALDA (`monedaDeSaldo`): la factura si
+ * está imputado, el proyecto si no. Antes se comparaba siempre contra el
+ * proyecto, y un pago en pesos de una factura en pesos —el abono mensual de
+ * un proyecto cotizado en dólares— pedía una cotización que no hacía falta.
+ *
+ * - `ninguna`: entra en la misma moneda que salda. Nada que preguntar.
+ * - `automatica`: entra en la moneda de la factura, pero el proyecto está
+ *   en otra. El equivalente en la moneda del proyecto sale de la
+ *   cotización congelada en la factura (`aplicado / importe`).
+ * - `manual`: entra en otra moneda que la que salda. Hay que decir a
+ *   cuánto equivale, en `contra`.
+ *
+ * Las facturas de mantenimiento no descuentan nada de lo cotizado, así
+ * que pagadas en su moneda no piden ni calculan equivalente.
+ */
+export type ConversionDelCobro =
+  | { tipo: 'ninguna' }
+  | { tipo: 'automatica'; aplicado: number }
+  | { tipo: 'manual'; contra: Currency }
+
+export function conversionDelCobro(
+  moneda: Currency,
+  importe: number,
+  project: Project,
+  factura: Factura | null,
+): ConversionDelCobro {
+  const contra = factura?.moneda ?? project.currency
+  if (moneda !== contra) return { tipo: 'manual', contra }
+  if (moneda === project.currency || !factura) return { tipo: 'ninguna' }
+  if (factura.periodo !== null) return { tipo: 'ninguna' }
+  if (factura.aplicado && factura.importe > 0 && importe > 0) {
+    return {
+      tipo: 'automatica',
+      aplicado:
+        Math.round(((importe * factura.aplicado) / factura.importe) * 100) /
+        100,
+    }
+  }
+  return { tipo: 'ninguna' }
+}
+
+/** El `appliedAmount` que se guarda según la conversión elegida. */
+export function aplicadoDelCobro(
+  conversion: ConversionDelCobro | null,
+  manual: string,
+): number | null {
+  if (!conversion) return null
+  if (conversion.tipo === 'automatica') return conversion.aplicado
+  if (conversion.tipo === 'manual') return Number(manual)
+  return null
+}
+
 // ---------------------------------------------------------------------
 // Por cliente — que es como se mira ahora
 // ---------------------------------------------------------------------

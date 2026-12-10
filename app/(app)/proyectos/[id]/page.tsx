@@ -81,6 +81,7 @@ export default function ProjectDetailPage() {
     activity,
     tasks,
     maintenanceCharges,
+    facturas,
     tickets,
     ticketsReady,
     updateProjectStatus,
@@ -113,6 +114,12 @@ export default function ProjectDetailPage() {
 
   const client = clients.find((c) => c.id === project.clientId)
   const fin = projectFinance(project, payments, maintenanceCharges)
+  // Un pago de una factura de mantenimiento en su propia moneda no lleva
+  // equivalente a propósito: el abono no descuenta nada de lo cotizado.
+  // No es un hueco, así que no se avisa.
+  const sinEquivalente = fin.sinEquivalente.filter(
+    (p) => !facturas.some((f) => f.id === p.facturaId && f.periodo !== null),
+  )
   const projectPayments = payments
     .filter((p) => p.projectId === project.id)
     .sort((a, b) => b.paidDate.localeCompare(a.paidDate))
@@ -248,24 +255,24 @@ export default function ProjectDetailPage() {
           y no había forma de enterarse — el pendiente quedaba alto sin
           explicación. Se arregla entrando al cobro y diciéndole a cuánto
           equivale. */}
-      {fin.sinEquivalente.length > 0 ? (
+      {sinEquivalente.length > 0 ? (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-400/25 bg-amber-400/[0.07] p-3.5">
           <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-300" />
           <p className="text-sm leading-relaxed text-amber-100/90 text-pretty">
             <span className="font-medium tabular-nums">
-              {fin.sinEquivalente.length} cobro
-              {fin.sinEquivalente.length === 1 ? '' : 's'} en otra moneda sin
+              {sinEquivalente.length} cobro
+              {sinEquivalente.length === 1 ? '' : 's'} en otra moneda sin
               equivalente
             </span>
             {' — '}
-            {fin.sinEquivalente
+            {sinEquivalente
               .map((p) => `${p.concept} (${formatMoneyWithCode(p.amount, p.currency)})`)
               .join(', ')}
             . Este proyecto está cotizado en {project.currency}, así que{' '}
-            {fin.sinEquivalente.length === 1 ? 'ese cobro' : 'esos cobros'} no
-            {fin.sinEquivalente.length === 1 ? ' descuenta' : ' descuentan'}{' '}
+            {sinEquivalente.length === 1 ? 'ese cobro' : 'esos cobros'} no
+            {sinEquivalente.length === 1 ? ' descuenta' : ' descuentan'}{' '}
             nada del pendiente hasta que se cargue a cuánto{' '}
-            {fin.sinEquivalente.length === 1 ? 'equivale' : 'equivalen'}.
+            {sinEquivalente.length === 1 ? 'equivale' : 'equivalen'}.
             Editalos desde la pestaña Cobros.
           </p>
         </div>

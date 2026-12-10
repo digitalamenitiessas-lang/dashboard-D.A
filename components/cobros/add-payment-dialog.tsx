@@ -25,7 +25,12 @@ import { CotizacionHint } from '@/components/shared/cotizacion-hint'
 import { sugerenciaParaCobro, useCotizacion } from '@/lib/cotizacion'
 import { useStore } from '@/lib/store'
 import { formatMoney, todayIso } from '@/lib/format'
-import { estadoFactura, saldoFactura } from '@/lib/facturas'
+import {
+  aplicadoDelCobro,
+  conversionDelCobro,
+  estadoFactura,
+  saldoFactura,
+} from '@/lib/facturas'
 import type { Currency, PaymentMethod } from '@/lib/types'
 
 const currencies: Currency[] = ['USD', 'ARS', 'EUR']
@@ -85,15 +90,25 @@ export function AddPaymentDialog({
     if (project) setCurrency(project.currency)
   }, [project])
 
-  /** ¿El cobro entra en una moneda distinta a la que se cotizó? */
-  const otraMoneda = !!project && currency !== project.currency
+  const facturaElegida = facturas.find((f) => f.id === facturaId) ?? null
 
-  // `rate` acá es «1 moneda-del-proyecto en moneda-del-cobro», que es
+  /**
+   * ¿Hace falta decir a cuánto equivale? Se mira contra lo que el cobro
+   * salda —la factura elegida o, si no hay, el proyecto— y no siempre contra
+   * el proyecto: un pago en pesos de una factura en pesos no pide nada.
+   */
+  const conversion = project
+    ? conversionDelCobro(currency, Number(amount), project, facturaElegida)
+    : null
+  const monedaContra = conversion?.tipo === 'manual' ? conversion.contra : null
+  const otraMoneda = monedaContra !== null
+
+  // `rate` acá es «1 moneda-de-lo-que-salda en moneda-del-cobro», que es
   // justo lo que devuelve la sugerencia de cobro: la de venta, porque el
   // cliente tiene que ir a comprar la moneda de la deuda.
   const cotizacion = useCotizacion()
-  const sugerencia = otraMoneda
-    ? sugerenciaParaCobro(project.currency, currency, cotizacion)
+  const sugerencia = monedaContra
+    ? sugerenciaParaCobro(monedaContra, currency, cotizacion)
     : null
 
   /**
@@ -124,6 +139,26 @@ export function AddPaymentDialog({
   // patrón que ya usa el diálogo de movimientos de Caja para un cambio de
   // moneda: se tipean los dos que uno sabe y el tercero sale solo.
   const dec = (n: number) => (Math.round(n * 100) / 100).toString()
+
+  /**
+   * La cotización arranca cargada con la del BNA, así el caso normal
+   * —pagan en pesos al cambio del día— no pide tipear nada. Se recalcula
+   * cuando cambia qué se convierte en qué, y no pisa lo que alguien tipeó
+   * mientras esa conversión siga siendo la misma.
+   */
+  const sugerido = sugerencia?.valor ?? null
+  React.useEffect(() => {
+    if (!monedaContra || sugerido === null) {
+      setRate('')
+      setApplied('')
+      return
+    }
+    setRate(String(sugerido))
+    const entra = Number(amount)
+    setApplied(entra > 0 ? dec(entra / sugerido) : '')
+    // `amount` queda afuera a propósito: tipear el importe ya recalcula el
+    // equivalente por su cuenta, en `cambiarImporte`.
+  }, [monedaContra, currency, sugerido])
 
   function cambiarImporte(v: string) {
     setAmount(v)
@@ -176,7 +211,7 @@ export function AddPaymentDialog({
       concept: concept.trim(),
       amount: Number(amount),
       currency,
-      appliedAmount: otraMoneda ? Number(applied) : null,
+      appliedAmount: aplicadoDelCobro(conversion, applied),
       facturaId: facturaId || null,
       paidDate,
       method,
@@ -297,21 +332,32 @@ export function AddPaymentDialog({
               día. Dos montos y no una cotización guardada — la cotización es
               la división de los dos, y así queda como dato de lo que
               efectivamente pasó ese día. */}
-          {otraMoneda && project ? (
+          {conversion?.tipo === 'automatica' && project ? (
+            <p className="text-xs text-muted-foreground text-pretty">
+              Descuenta {formatMoney(conversion.aplicado, project.currency)} de
+              lo cotizado, con la cotización de la factura.
+            </p>
+          ) : null}
+
+          {monedaContra && project ? (
             <div className="flex flex-col gap-3 rounded-xl border border-neon-blue/25 bg-neon-blue/[0.06] p-3">
               <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
-                El proyecto está cotizado en{' '}
+                {facturaElegida ? 'La factura' : 'El proyecto'} está en{' '}
                 <span className="font-medium text-foreground">
-                  {project.currency}
+                  {monedaContra}
                 </span>{' '}
-                y este cobro entra en{' '}
-                <span className="font-medium text-foreground">{currency}</span>.
-                Completá dos de los dos campos y el otro se calcula solo.
+                y este pago entra en{' '}
+                <span className="font-medium text-foreground">{currency}</span>
+                : para descontarlo de la deuda hace falta saber a cuánto
+                equivale.{' '}
+                {sugerencia
+                  ? 'Ya está cargada la cotización del BNA; cambiala si la tomaste a otro valor.'
+                  : 'Completá la cotización o el equivalente y el otro se calcula solo.'}
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="pay-rate">
-                    Cotización ({currency} por {project.currency})
+                    Cotización ({currency} por {monedaContra})
                   </FieldLabel>
                   <MoneyInput
                     id="pay-rate"
@@ -327,7 +373,7 @@ export function AddPaymentDialog({
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="pay-applied">
-                    Equivale a ({project.currency})
+                    Equivale a ({monedaContra})
                   </FieldLabel>
                   <MoneyInput
                     id="pay-applied"
