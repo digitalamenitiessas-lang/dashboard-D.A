@@ -12,15 +12,17 @@ import { Progress } from '@/components/ui/progress'
 import { PriorityChip, StatusChip } from '@/components/shared/status-chip'
 import { projectFinance } from '@/lib/derive'
 import { formatDate, formatMoney } from '@/lib/format'
-import type { Payment, Project } from '@/lib/types'
+import type { Factura, Payment, Project } from '@/lib/types'
 
 export function ProjectTable({
   projects,
   payments,
+  facturas,
   clientName,
 }: {
   projects: Project[]
   payments: Payment[]
+  facturas: Factura[]
   clientName: (id: string | null) => string
 }) {
   return (
@@ -43,7 +45,7 @@ export function ProjectTable({
         </TableHeader>
         <TableBody>
           {projects.map((p) => {
-            const fin = projectFinance(p, payments)
+            const fin = projectFinance(p, payments, [], facturas)
             return (
               <TableRow key={p.id}>
                 <TableCell sticky>

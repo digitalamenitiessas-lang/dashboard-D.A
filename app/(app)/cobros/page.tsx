@@ -7,6 +7,7 @@ import {
   CircleDollarSign,
   Clock,
   Pencil,
+  Repeat,
   Search,
   Wallet,
   Wrench,
@@ -37,8 +38,10 @@ import { StatCard } from '@/components/shared/stat-card'
 import { AddPaymentDialog } from '@/components/cobros/add-payment-dialog'
 import { EditPaymentDialog } from '@/components/cobros/edit-payment-dialog'
 import { ReciboButton } from '@/components/cobros/recibo-button'
+import { CobrosParaRevisar } from '@/components/cobros/cobros-para-revisar'
+import { CobrarMantenimientoDialog } from '@/components/mantenimientos/cobrar-mantenimiento-dialog'
 import { useStore } from '@/lib/store'
-import { projectFinance } from '@/lib/derive'
+import { esPagoDeMantenimiento, projectFinance } from '@/lib/derive'
 import { formatDate, formatMoney, formatMoneyWithCode } from '@/lib/format'
 import {
   collectionRatio,
@@ -59,6 +62,8 @@ interface CobroRow {
   /** El id del pago o del cobro de mantenimiento, sin prefijo. */
   sourceId: string
   kind: 'payment' | 'maintenance'
+  /** Cobro de un mes de mantenimiento, venga de la tabla que venga. */
+  recurrente: boolean
   /** Null = cobro de un servicio que no corresponde a ningún proyecto. */
   projectId: string | null
   concept: string
@@ -74,7 +79,8 @@ interface CobroRow {
 const currentMonth = () => new Date().toISOString().slice(0, 7)
 
 export default function CobrosPage() {
-  const { projects, payments, maintenanceCharges } = useStore()
+  const { projects, payments, maintenanceCharges, facturas } = useStore()
+  const [cobrarOpen, setCobrarOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [kindFilter, setKindFilter] = React.useState('todos')
   const [projectFilter, setProjectFilter] = React.useState('todos')
@@ -103,15 +109,25 @@ export default function CobrosPage() {
   // con el piso en cero sobre el agregado, un proyecto cobrado de más tapaba
   // la deuda de otro de la misma moneda.
   const pending = mergeMoney(
-    ...projects.map((p) => projectFinance(p, payments).pendingByCurrency),
+    ...projects.map(
+      (p) => projectFinance(p, payments, [], facturas).pendingByCurrency,
+    ),
   )
-  const collectedPct = collectionRatio(totalQuoted, totalPaid)
+  // Contra lo cotizado sólo cuenta lo cobrado del desarrollo.
+  const totalDesarrollo = sumByCurrency(
+    payments.filter((p) => !esPagoDeMantenimiento(p, facturas)),
+  )
+  const collectedPct = collectionRatio(totalQuoted, totalDesarrollo)
+  const cobrosRecurrentes =
+    maintenanceCharges.length +
+    payments.filter((p) => esPagoDeMantenimiento(p, facturas)).length
 
   const rows = React.useMemo<CobroRow[]>(() => {
     const fromPayments: CobroRow[] = payments.map((pay) => ({
       id: `pay-${pay.id}`,
       sourceId: pay.id,
       kind: 'payment',
+      recurrente: esPagoDeMantenimiento(pay, facturas),
       projectId: pay.projectId,
       concept: pay.concept,
       amount: pay.amount,
@@ -126,6 +142,7 @@ export default function CobrosPage() {
       id: `mnt-${charge.id}`,
       sourceId: charge.id,
       kind: 'maintenance',
+      recurrente: true,
       projectId: charge.projectId,
       concept: 'Mantenimiento',
       amount: charge.amount,
@@ -137,7 +154,7 @@ export default function CobrosPage() {
     }))
 
     return [...fromPayments, ...fromMaintenance]
-  }, [payments, maintenanceCharges])
+  }, [payments, maintenanceCharges, facturas])
 
   const thisMonth = sumByCurrency(
     rows.filter((r) => r.paidDate.startsWith(currentMonth())),
@@ -146,7 +163,8 @@ export default function CobrosPage() {
   const filtered = React.useMemo(() => {
     return rows
       .filter((row) => {
-        if (kindFilter !== 'todos' && row.kind !== kindFilter) return false
+        if (kindFilter === 'maintenance' && !row.recurrente) return false
+        if (kindFilter === 'payment' && row.recurrente) return false
         if (projectFilter !== 'todos' && row.projectId !== projectFilter)
           return false
         if (query) {
@@ -168,8 +186,23 @@ export default function CobrosPage() {
         title="Cobros"
         description="Todo el dinero que entró: pagos de proyectos y mantenimientos."
       >
-        <AddPaymentDialog open={addOpen} onOpenChange={setAddOpen} />
+        <div className="flex flex-wrap gap-2">
+          <AddPaymentDialog
+            open={addOpen}
+            onOpenChange={setAddOpen}
+            onCobrarMantenimiento={() => {
+              setAddOpen(false)
+              setCobrarOpen(true)
+            }}
+          />
+          <Button size="sm" onClick={() => setCobrarOpen(true)}>
+            <Repeat data-icon="inline-start" />
+            Cobrar mantenimiento
+          </Button>
+        </div>
       </PageHeader>
+
+      <CobrosParaRevisar />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
@@ -183,11 +216,11 @@ export default function CobrosPage() {
           label="Total cobrado"
           value={formatMoneyByCurrency(totalCollected)}
           hint={
-            maintenanceCharges.length === 0
+            cobrosRecurrentes === 0
               ? collectedPct !== null
                 ? `${collectedPct}% del total`
                 : 'Cobros de proyectos'
-              : `Incluye ${maintenanceCharges.length} cobro(s) de mantenimiento`
+              : `Incluye ${cobrosRecurrentes} cobro(s) de mantenimiento`
           }
           icon={Wallet}
           accent="green"
@@ -277,7 +310,7 @@ export default function CobrosPage() {
                     <TableCell nowrap={false} className="min-w-40 font-medium">
                       <span className="flex flex-wrap items-center gap-2">
                         {row.concept}
-                        {row.kind === 'maintenance' ? (
+                        {row.recurrente ? (
                           <span className="inline-flex items-center gap-1 rounded-md border border-neon-violet/25 bg-neon-violet/10 px-1.5 py-0.5 text-[10px] font-medium text-neon-violet">
                             <Wrench className="size-3" />
                             Recurrente
@@ -358,6 +391,14 @@ export default function CobrosPage() {
           </Table>
         </div>
       )}
+
+      {cobrarOpen ? (
+        <CobrarMantenimientoDialog
+          origen={{ tipo: 'nuevo' }}
+          open={cobrarOpen}
+          onOpenChange={setCobrarOpen}
+        />
+      ) : null}
 
       {editTarget ? (
         <EditPaymentDialog

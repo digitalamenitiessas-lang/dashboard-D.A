@@ -45,7 +45,8 @@ export function ClientsPanel({
   statusFilter: string
   matchesStatus: (p: Project) => boolean
 }) {
-  const { clients, projects, payments, maintenanceCharges } = useStore()
+  const { clients, projects, payments, maintenanceCharges, facturas } =
+    useStore()
   const [editTarget, setEditTarget] = React.useState<Client | null>(null)
 
   const { enriched, huerfanos } = React.useMemo(() => {
@@ -58,10 +59,11 @@ export function ClientsPanel({
         projects,
         payments,
         maintenanceCharges,
+        facturas,
       }),
       huerfanos: proyectosSinCliente(projects),
     }
-  }, [clients, projects, payments, maintenanceCharges])
+  }, [clients, projects, payments, maintenanceCharges, facturas])
 
   const q = query.trim().toLowerCase()
 

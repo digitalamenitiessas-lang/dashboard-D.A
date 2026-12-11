@@ -113,7 +113,7 @@ export default function ProjectDetailPage() {
   }
 
   const client = clients.find((c) => c.id === project.clientId)
-  const fin = projectFinance(project, payments, maintenanceCharges)
+  const fin = projectFinance(project, payments, maintenanceCharges, facturas)
   // Un pago de una factura de mantenimiento en su propia moneda no lleva
   // equivalente a propósito: el abono no descuenta nada de lo cotizado.
   // No es un hueco, así que no se avisa.

@@ -62,7 +62,7 @@ export default function DashboardPage() {
   } = useStore()
 
   const finances = projects.map((p) =>
-    projectFinance(p, payments, maintenanceCharges),
+    projectFinance(p, payments, maintenanceCharges, facturas),
   )
   const totalQuoted = mergeMoney(...finances.map((f) => f.quotedByCurrency))
   const totalPaid = mergeMoney(...finances.map((f) => f.paidByCurrency))
@@ -296,7 +296,7 @@ export default function DashboardPage() {
         >
           <ul className="flex flex-col divide-y divide-white/5">
             {recentProjects.map((p) => {
-              const fin = projectFinance(p, payments)
+              const fin = projectFinance(p, payments, maintenanceCharges, facturas)
               return (
                 <li key={p.id}>
                   <Link

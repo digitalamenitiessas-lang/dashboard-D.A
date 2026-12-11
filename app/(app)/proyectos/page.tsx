@@ -65,7 +65,7 @@ const VISTAS: Vista[] = ['propios', 'clientes']
 function ProyectosContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { projects, clients, payments } = useStore()
+  const { projects, clients, payments, facturas } = useStore()
 
   // La pestaña vive en la URL para que se pueda compartir el link y para que
   // /clientes —que ahora redirige acá— aterrice donde corresponde.
@@ -127,8 +127,8 @@ function ProyectosContent() {
   // no se le facturan a nadie, así que un «cotizado» ahí sería un número
   // inventado. Se miden en avance, que es lo que de verdad se sigue.
   const tercerosFin = React.useMemo(
-    () => terceros.map((p) => projectFinance(p, payments)),
-    [terceros, payments],
+    () => terceros.map((p) => projectFinance(p, payments, [], facturas)),
+    [terceros, payments, facturas],
   )
   const tercerosQuoted = mergeMoney(...tercerosFin.map((f) => f.quotedByCurrency))
   const tercerosPaid = mergeMoney(...tercerosFin.map((f) => f.paidByCurrency))
@@ -319,6 +319,7 @@ function ProyectosContent() {
                     key={p.id}
                     project={p}
                     payments={payments}
+                    facturas={facturas}
                     clientName={clientName(p.clientId)}
                   />
                 ))}
@@ -327,6 +328,7 @@ function ProyectosContent() {
                 <ProjectTable
                   projects={propiosFiltrados}
                   payments={payments}
+                  facturas={facturas}
                   clientName={clientName}
                 />
               </div>
@@ -338,6 +340,7 @@ function ProyectosContent() {
                   key={p.id}
                   project={p}
                   payments={payments}
+                  facturas={facturas}
                   clientName={clientName(p.clientId)}
                 />
               ))}

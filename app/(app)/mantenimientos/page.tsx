@@ -35,10 +35,12 @@ import { SectionCard } from '@/components/dashboard/section-card'
 import { TodoList } from '@/components/proyectos/detail-parts'
 import {
   ActivateMaintenanceDialog,
-  CollectMaintenanceDialog,
   EditMaintenanceChargeDialog,
   EditMaintenanceDialog,
 } from '@/components/mantenimientos/maintenance-dialogs'
+import { CobrarMantenimientoDialog } from '@/components/mantenimientos/cobrar-mantenimiento-dialog'
+import { CobrosParaRevisar } from '@/components/cobros/cobros-para-revisar'
+import { EditPaymentDialog } from '@/components/cobros/edit-payment-dialog'
 import { WhatsappButton } from '@/components/shared/whatsapp-button'
 import { ReciboButton } from '@/components/cobros/recibo-button'
 import { mensajeMantenimientoVencido } from '@/lib/mensajes'
@@ -48,6 +50,7 @@ import {
   hasMaintenancePlan,
   maintenancePeriods,
   monthlyMaintenanceValue,
+  nombreDelPeriodo,
 } from '@/lib/derive'
 import {
   daysUntil,
@@ -63,13 +66,39 @@ import {
   sumByCurrency,
 } from '@/lib/money'
 import { cn } from '@/lib/utils'
-import type { MaintenanceCharge, Project } from '@/lib/types'
+import type {
+  Currency,
+  MaintenanceCharge,
+  Payment,
+  PaymentMethod,
+  Project,
+} from '@/lib/types'
+
+/**
+ * Un cobro del plan, venga de donde venga: un pago imputado a la factura de
+ * un mes (la forma de cobrar desde el paso 32) o un cobro viejo del botón
+ * Cobrar, que todavía no se pasó a su mes.
+ */
+interface CobroDelPlan {
+  id: string
+  projectId: string
+  fecha: string
+  amount: number
+  currency: Currency
+  method: PaymentMethod | null
+  receipt: string | null
+  /** El mes que paga; null en un cobro viejo que todavía no dice cuál. */
+  periodo: string | null
+  payment: Payment | null
+  charge: MaintenanceCharge | null
+}
 
 export default function MantenimientosPage() {
   const { projects, clients, maintenanceCharges, facturas, payments } =
     useStore()
   const [activateTarget, setActivateTarget] = React.useState<Project | null>(null)
   const [collectTarget, setCollectTarget] = React.useState<Project | null>(null)
+  const [paymentTarget, setPaymentTarget] = React.useState<Payment | null>(null)
   const [newPlanOpen, setNewPlanOpen] = React.useState(false)
   const [editTarget, setEditTarget] = React.useState<Project | null>(null)
   const [chargeTarget, setChargeTarget] =
@@ -121,16 +150,52 @@ export default function MantenimientosPage() {
       }))
       .filter((m) => m.amount > 0),
   )
-  const collectedTotal = sumByCurrency(maintenanceCharges)
+  const cobros = React.useMemo<CobroDelPlan[]>(() => {
+    const periodoDe = new Map(
+      facturas.filter((f) => f.periodo).map((f) => [f.id, f.periodo as string]),
+    )
+    const pagos: CobroDelPlan[] = payments
+      .filter((p) => p.projectId && p.facturaId && periodoDe.has(p.facturaId))
+      .map((p) => ({
+        id: `pay-${p.id}`,
+        projectId: p.projectId as string,
+        fecha: p.paidDate,
+        amount: p.amount,
+        currency: p.currency,
+        method: p.method,
+        receipt: p.receipt,
+        periodo: periodoDe.get(p.facturaId as string) ?? null,
+        payment: p,
+        charge: null,
+      }))
+    const viejos: CobroDelPlan[] = maintenanceCharges.map((c) => ({
+      id: `mnt-${c.id}`,
+      projectId: c.projectId,
+      fecha: c.chargedOn,
+      amount: c.amount,
+      currency: c.currency,
+      method: c.method,
+      receipt: c.receipt,
+      periodo: null,
+      payment: null,
+      charge: c,
+    }))
+    return [...pagos, ...viejos].sort((a, b) => b.fecha.localeCompare(a.fecha))
+  }, [payments, facturas, maintenanceCharges])
+  const collectedTotal = sumByCurrency(cobros)
   const chargesByProject = React.useMemo(() => {
-    const grouped = new Map<string, typeof maintenanceCharges>()
-    for (const charge of maintenanceCharges) {
-      const list = grouped.get(charge.projectId)
-      if (list) list.push(charge)
-      else grouped.set(charge.projectId, [charge])
+    const grouped = new Map<string, CobroDelPlan[]>()
+    for (const cobro of cobros) {
+      const list = grouped.get(cobro.projectId)
+      if (list) list.push(cobro)
+      else grouped.set(cobro.projectId, [cobro])
     }
     return grouped
-  }, [maintenanceCharges])
+  }, [cobros])
+  const abrirCobro = (cobro: CobroDelPlan) => {
+    if (cobro.payment) setPaymentTarget(cobro.payment)
+    else if (cobro.charge) setChargeTarget(cobro.charge)
+  }
   const dueSoon = active.filter(
     ({ next, overdue }) =>
       overdue.length === 0 &&
@@ -153,6 +218,8 @@ export default function MantenimientosPage() {
           Activar mantenimiento
         </Button>
       </PageHeader>
+
+      <CobrosParaRevisar />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
@@ -287,23 +354,26 @@ export default function MantenimientosPage() {
                           Últimos cobros ({history.length})
                         </p>
                         <ul className="flex flex-col divide-y divide-white/5">
-                          {history.slice(0, 3).map((charge) => (
-                            <li key={charge.id}>
+                          {history.slice(0, 3).map((cobro) => (
+                            <li key={cobro.id}>
                               {/* Todo el renglón es el blanco: en el celular
                                   un ícono de lápiz de 24px al lado de un
                                   monto es imposible de acertar. */}
                               <button
                                 type="button"
-                                onClick={() => setChargeTarget(charge)}
-                                aria-label={`Corregir el cobro del ${formatDate(charge.chargedOn)} en ${project.name}`}
+                                onClick={() => abrirCobro(cobro)}
+                                aria-label={`Corregir el cobro del ${formatDate(cobro.fecha)} en ${project.name}`}
                                 className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-2 text-xs transition-colors hover:bg-white/5"
                               >
                                 <span className="text-muted-foreground tabular-nums">
-                                  {formatDate(charge.chargedOn)}
-                                  {charge.method ? ` · ${charge.method}` : ''}
+                                  {cobro.periodo
+                                    ? `${nombreDelPeriodo(cobro.periodo)} · `
+                                    : 'Sin mes · '}
+                                  {formatDate(cobro.fecha)}
+                                  {cobro.method ? ` · ${cobro.method}` : ''}
                                 </span>
                                 <span className="shrink-0 font-medium tabular-nums">
-                                  {formatMoney(charge.amount, charge.currency)}
+                                  {formatMoney(cobro.amount, cobro.currency)}
                                 </span>
                               </button>
                             </li>
@@ -344,7 +414,7 @@ export default function MantenimientosPage() {
                       </Button>
                       <Button size="sm" onClick={() => setCollectTarget(project)}>
                         <CircleCheck data-icon="inline-start" />
-                        Registrar cobro
+                        Cobrar
                       </Button>
                     </div>
                   </div>
@@ -422,11 +492,11 @@ export default function MantenimientosPage() {
         </SectionCard>
       ) : null}
 
-      {maintenanceCharges.length > 0 ? (
+      {cobros.length > 0 ? (
         <SectionCard title="Historial de cobros" icon={History}>
           <div className="mb-3 flex items-center justify-between gap-3 border-b border-white/5 pb-3">
             <span className="text-xs text-muted-foreground">
-              {maintenanceCharges.length} cobro(s) registrado(s)
+              {cobros.length} cobro(s) registrado(s)
             </span>
             <span className="text-sm font-semibold tabular-nums text-neon-green">
               {formatMoneyByCurrency(collectedTotal)}
@@ -438,6 +508,7 @@ export default function MantenimientosPage() {
               <TableRow>
                 <TableHead>Fecha</TableHead>
                 <TableHead>Proyecto</TableHead>
+                <TableHead>Mes que paga</TableHead>
                 <TableHead className="text-right">Importe</TableHead>
                 <TableHead>Medio</TableHead>
                 <TableHead nowrap={false}>Comprobante</TableHead>
@@ -447,30 +518,37 @@ export default function MantenimientosPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {maintenanceCharges.map((charge) => (
+              {cobros.map((cobro) => (
                 <TableRow
-                  key={charge.id}
-                  onClick={() => setChargeTarget(charge)}
+                  key={cobro.id}
+                  onClick={() => abrirCobro(cobro)}
                   className="cursor-pointer transition-colors hover:bg-white/5"
                 >
                   <TableCell className="tabular-nums">
-                    {formatDate(charge.chargedOn)}
+                    {formatDate(cobro.fecha)}
                   </TableCell>
                   <TableCell>
                     <Link
-                      href={`/proyectos/${charge.projectId}`}
+                      href={`/proyectos/${cobro.projectId}`}
                       className="transition-colors hover:text-neon-green"
                     >
-                      {projectName(charge.projectId)}
+                      {projectName(cobro.projectId)}
                     </Link>
+                  </TableCell>
+                  <TableCell
+                    className={cobro.periodo ? undefined : 'text-amber-300'}
+                  >
+                    {cobro.periodo
+                      ? nombreDelPeriodo(cobro.periodo)
+                      : 'Sin mes · ver «Para revisar»'}
                   </TableCell>
                   {/* Mismo motivo que en /cobros: el historial mezcla todos
                       los proyectos, así que el símbolo solo es ambiguo. */}
                   <TableCell className="text-right font-semibold tabular-nums">
-                    {formatMoneyWithCode(charge.amount, charge.currency)}
+                    {formatMoneyWithCode(cobro.amount, cobro.currency)}
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {charge.method ?? '—'}
+                    {cobro.method ?? '—'}
                   </TableCell>
                   {/* El comprobante es texto libre (links de Drive incluidos):
                       wrappea en vez de estirar la tabla. */}
@@ -478,15 +556,19 @@ export default function MantenimientosPage() {
                     nowrap={false}
                     className="max-w-56 break-words text-muted-foreground"
                   >
-                    {charge.receipt ?? '—'}
+                    {cobro.receipt ?? '—'}
                   </TableCell>
                   {/* La fila entera abre «Corregir cobro»: el click del
                       recibo no tiene que llegar hasta ahí. */}
                   <TableCell stickyRight onClick={(e) => e.stopPropagation()}>
                     <div className="flex justify-end">
                       <ReciboButton
-                        cobro={{ kind: 'maintenance', id: charge.id }}
-                        concepto={`Mantenimiento · ${projectName(charge.projectId)}`}
+                        cobro={
+                          cobro.payment
+                            ? { kind: 'payment', id: cobro.payment.id }
+                            : { kind: 'maintenance', id: cobro.charge!.id }
+                        }
+                        concepto={`Mantenimiento · ${projectName(cobro.projectId)}`}
                       />
                     </div>
                   </TableCell>
@@ -535,10 +617,20 @@ export default function MantenimientosPage() {
       ) : null}
 
       {collectTarget ? (
-        <CollectMaintenanceDialog
-          project={collectTarget}
+        <CobrarMantenimientoDialog
+          key={collectTarget.id}
+          origen={{ tipo: 'nuevo', projectId: collectTarget.id }}
           open={!!collectTarget}
           onOpenChange={(o) => !o && setCollectTarget(null)}
+        />
+      ) : null}
+
+      {paymentTarget ? (
+        <EditPaymentDialog
+          key={paymentTarget.id}
+          payment={paymentTarget}
+          open={!!paymentTarget}
+          onOpenChange={(o) => !o && setPaymentTarget(null)}
         />
       ) : null}
     </div>

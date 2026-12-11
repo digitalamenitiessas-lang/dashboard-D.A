@@ -6,6 +6,7 @@ import {
 } from './money'
 import type {
   Client,
+  Factura,
   MaintenanceCharge,
   Payment,
   Project,
@@ -47,18 +48,20 @@ export function enriquecerClientes({
   projects,
   payments,
   maintenanceCharges,
+  facturas,
 }: {
   clients: Client[]
   projects: Project[]
   payments: Payment[]
   maintenanceCharges: MaintenanceCharge[]
+  facturas: Factura[]
 }): ClienteEnriquecido[] {
   const terceros = projects.filter((p) => p.type === 'terceros')
 
   return clients.map((client) => {
     const clientProjects = terceros.filter((p) => p.clientId === client.id)
     const finances = clientProjects.map((p) =>
-      projectFinance(p, payments, maintenanceCharges),
+      projectFinance(p, payments, maintenanceCharges, facturas),
     )
     const quoted = mergeMoney(...finances.map((f) => f.quotedByCurrency))
     const paid = mergeMoney(...finances.map((f) => f.paidByCurrency))

@@ -43,13 +43,20 @@ import { formatearTelefono } from '@/lib/telefono'
  * para que no puedan mostrar cosas distintas del mismo cliente.
  */
 export default function ClientesPage() {
-  const { clients, projects, payments, maintenanceCharges } = useStore()
+  const { clients, projects, payments, maintenanceCharges, facturas } =
+    useStore()
   const [query, setQuery] = React.useState('')
 
   const enriched = React.useMemo(
     () =>
-      enriquecerClientes({ clients, projects, payments, maintenanceCharges }),
-    [clients, projects, payments, maintenanceCharges],
+      enriquecerClientes({
+        clients,
+        projects,
+        payments,
+        maintenanceCharges,
+        facturas,
+      }),
+    [clients, projects, payments, maintenanceCharges, facturas],
   )
   const huerfanos = React.useMemo(
     () => proyectosSinCliente(projects),

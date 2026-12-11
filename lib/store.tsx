@@ -46,7 +46,11 @@ import type {
   PropuestaEmitida,
 } from './propuesta/schema'
 import { formatMoney, formatMoneyWithCode, todayIso } from './format'
-import { facturasDeMantenimientoQueFaltan, nombreDelPeriodo } from './derive'
+import {
+  facturasDeMantenimientoQueFaltan,
+  nombreDelPeriodo,
+  type MesDeMantenimiento,
+} from './derive'
 import { siguienteNumero } from './facturas'
 import type {
   Account,
@@ -351,6 +355,29 @@ interface StoreValue {
     patch: Partial<MaintenanceCharge>,
   ) => Promise<boolean>
   deleteMaintenanceCharge: (id: string) => Promise<boolean>
+  /**
+   * La única forma de cobrar el mantenimiento desde el paso 32: un pago
+   * imputado a la factura del mes, que se crea si todavía no existe.
+   */
+  cobrarMantenimiento: (
+    project: Project,
+    mes: MesDeMantenimiento,
+    pago: Omit<Payment, 'id' | 'projectId' | 'facturaId' | 'concept'>,
+  ) => Promise<boolean>
+  /** Un pago suelto que era del mantenimiento, imputado a su mes. */
+  imputarPagoAlMes: (
+    payment: Payment,
+    project: Project,
+    mes: MesDeMantenimiento,
+    aplicado: number | null,
+  ) => Promise<boolean>
+  /** Un cobro viejo de `maintenance_charges`, pasado a pago de su mes. */
+  pasarCobroDeMantenimiento: (
+    charge: MaintenanceCharge,
+    project: Project,
+    mes: MesDeMantenimiento,
+    aplicado: number | null,
+  ) => Promise<boolean>
 }
 
 /**
@@ -1858,6 +1885,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
    * no del array en memoria a propósito: es la fuente que puede tener
    * cobros que esta sesión todavía no vio.
    */
+  /**
+   * El último cobro del plan. Desde el paso 32 el mantenimiento se cobra
+   * como pago imputado a la factura del mes, así que se mira eso además de
+   * los cobros viejos de `maintenance_charges`.
+   */
   const recalcularUltimoCobro = React.useCallback(
     async (projectId: string) => {
       const { data, error } = await supabase
@@ -1867,9 +1899,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         .order('charged_on', { ascending: false })
         .limit(1)
       if (error) throw error
+      const { data: pagos, error: pErr } = await supabase
+        .from('payments')
+        .select('paid_date, facturas!inner(periodo)')
+        .eq('project_id', projectId)
+        .not('facturas.periodo', 'is', null)
+        .order('paid_date', { ascending: false })
+        .limit(1)
+      if (pErr) throw pErr
+      const fechas = [
+        data?.[0]?.charged_on as string | undefined,
+        pagos?.[0]?.paid_date as string | undefined,
+      ].filter((f): f is string => !!f)
+      const ultimo = fechas.sort().at(-1) ?? null
       const { error: mErr } = await supabase
         .from('project_maintenance')
-        .update({ last_collected_date: data?.[0]?.charged_on ?? null })
+        .update({ last_collected_date: ultimo })
         .eq('project_id', projectId)
       if (mErr) throw mErr
     },
@@ -2071,6 +2116,195 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [supabase, maintenanceCharges, recalcularUltimoCobro, reloadProject, fail],
+  )
+
+  // -------------------------------------------------------------------
+  // Cobrar mantenimiento (paso 32): siempre un pago imputado a su mes
+  // -------------------------------------------------------------------
+
+  /**
+   * La factura del mes: la que ya existe o una nueva, igual a las que genera
+   * sola la app. Si otra pestaña la creó recién, se relee en vez de fallar.
+   */
+  const facturaDelMes = React.useCallback(
+    async (project: Project, mes: MesDeMantenimiento): Promise<Factura> => {
+      if (mes.factura) return mes.factura
+      if (!project.clientId) {
+        throw new Error(
+          'El proyecto no tiene cliente, y una factura siempre se le emite a alguien. Asignale un cliente al proyecto.',
+        )
+      }
+      const m = project.maintenance
+      const { data, error } = await supabase
+        .from('facturas')
+        .insert(
+          facturaToRow({
+            clienteId: project.clientId,
+            projectId: project.id,
+            numero:
+              siguienteNumero(facturas) ??
+              `MNT-${mes.periodo.slice(0, 7)}-${project.id.slice(0, 4).toUpperCase()}`,
+            concepto: `Mantenimiento ${project.name} · ${nombreDelPeriodo(mes.periodo)}`,
+            emitidaOn: mes.emitidaOn,
+            venceOn: mes.venceOn,
+            importe: m.amount,
+            moneda: m.currency,
+            aplicado: null,
+            notas: '',
+            periodo: mes.periodo,
+          }),
+        )
+        .select()
+        .single()
+      if (!error) {
+        const nueva = mapFactura(data)
+        setFacturas((prev) =>
+          [nueva, ...prev].sort((a, b) => b.emitidaOn.localeCompare(a.emitidaOn)),
+        )
+        return nueva
+      }
+      if (error.code !== '23505') throw error
+      const { data: existente, error: rErr } = await supabase
+        .from('facturas')
+        .select('*')
+        .eq('project_id', project.id)
+        .eq('periodo', mes.periodo)
+        .single()
+      if (rErr) throw error
+      const factura = mapFactura(existente)
+      setFacturas((prev) =>
+        prev.some((f) => f.id === factura.id) ? prev : [factura, ...prev],
+      )
+      return factura
+    },
+    [supabase, facturas],
+  )
+
+  const cobrarMantenimiento = React.useCallback(
+    async (
+      project: Project,
+      mes: MesDeMantenimiento,
+      pago: Omit<Payment, 'id' | 'projectId' | 'facturaId' | 'concept'>,
+    ) => {
+      try {
+        const factura = await facturaDelMes(project, mes)
+        const concept = `Mantenimiento · ${nombreDelPeriodo(mes.periodo)}`
+        const { data, error } = await supabase
+          .from('payments')
+          .insert(
+            paymentToRow({
+              ...pago,
+              projectId: project.id,
+              facturaId: factura.id,
+              concept,
+              appliedAmount:
+                pago.currency === factura.moneda ? null : pago.appliedAmount,
+            }),
+          )
+          .select()
+          .single()
+        if (error) throw error
+        setPayments((prev) =>
+          [mapPayment(data), ...prev].sort((a, b) =>
+            b.paidDate.localeCompare(a.paidDate),
+          ),
+        )
+        await logActivity({
+          projectId: project.id,
+          type: 'mantenimiento',
+          message: `Mantenimiento cobrado: ${nombreDelPeriodo(mes.periodo)}`,
+        })
+        await recalcularUltimoCobro(project.id)
+        await reloadProject(project.id)
+        return true
+      } catch (e) {
+        fail('cobrar el mantenimiento', e)
+        return false
+      }
+    },
+    [supabase, facturaDelMes, logActivity, recalcularUltimoCobro, reloadProject, fail],
+  )
+
+  const imputarPagoAlMes = React.useCallback(
+    async (
+      payment: Payment,
+      project: Project,
+      mes: MesDeMantenimiento,
+      aplicado: number | null,
+    ) => {
+      try {
+        const factura = await facturaDelMes(project, mes)
+        // «Mantenimiento» a secas pasa a decir de qué mes es; un concepto
+        // que alguien escribió con más detalle se respeta.
+        const concept =
+          payment.concept.trim().toLowerCase() === 'mantenimiento'
+            ? `Mantenimiento · ${nombreDelPeriodo(mes.periodo)}`
+            : payment.concept
+        const patch: Partial<Payment> = {
+          facturaId: factura.id,
+          concept,
+          appliedAmount: payment.currency === factura.moneda ? null : aplicado,
+        }
+        const { data, error } = await supabase
+          .from('payments')
+          .update(paymentToRow(patch))
+          .eq('id', payment.id)
+          .select()
+          .single()
+        if (error) throw error
+        setPayments((prev) =>
+          prev.map((p) => (p.id === payment.id ? mapPayment(data) : p)),
+        )
+        await recalcularUltimoCobro(project.id)
+        await reloadProject(project.id)
+        return true
+      } catch (e) {
+        fail('imputar el pago a su mes', e)
+        return false
+      }
+    },
+    [supabase, facturaDelMes, recalcularUltimoCobro, reloadProject, fail],
+  )
+
+  const pasarCobroDeMantenimiento = React.useCallback(
+    async (
+      charge: MaintenanceCharge,
+      project: Project,
+      mes: MesDeMantenimiento,
+      aplicado: number | null,
+    ) => {
+      try {
+        const factura = await facturaDelMes(project, mes)
+        const { data, error } = await supabase
+          .rpc('pasar_cobro_de_mantenimiento', {
+            p_charge_id: charge.id,
+            p_factura_id: factura.id,
+            p_aplicado: charge.currency === factura.moneda ? null : aplicado,
+          })
+          .single()
+        if (error) {
+          if (error.code === 'PGRST202') {
+            throw new Error(
+              'Falta correr supabase/32_un_solo_cobro_de_mantenimiento.sql.',
+            )
+          }
+          throw error
+        }
+        setMaintenanceCharges((prev) => prev.filter((c) => c.id !== charge.id))
+        setPayments((prev) =>
+          [mapPayment(data as Parameters<typeof mapPayment>[0]), ...prev].sort(
+            (a, b) => b.paidDate.localeCompare(a.paidDate),
+          ),
+        )
+        await recalcularUltimoCobro(project.id)
+        await reloadProject(project.id)
+        return true
+      } catch (e) {
+        fail('pasar el cobro a su mes', e)
+        return false
+      }
+    },
+    [supabase, facturaDelMes, recalcularUltimoCobro, reloadProject, fail],
   )
 
   // -------------------------------------------------------------------
@@ -2404,6 +2638,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       collectMaintenance,
       updateMaintenanceCharge,
       deleteMaintenanceCharge,
+      cobrarMantenimiento,
+      imputarPagoAlMes,
+      pasarCobroDeMantenimiento,
     }),
     [
       loading,
@@ -2491,6 +2728,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       collectMaintenance,
       updateMaintenanceCharge,
       deleteMaintenanceCharge,
+      cobrarMantenimiento,
+      imputarPagoAlMes,
+      pasarCobroDeMantenimiento,
     ],
   )
 

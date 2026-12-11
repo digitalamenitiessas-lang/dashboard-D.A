@@ -4,18 +4,20 @@ import { Progress } from '@/components/ui/progress'
 import { PriorityChip, StatusChip } from '@/components/shared/status-chip'
 import { projectFinance } from '@/lib/derive'
 import { formatMoney } from '@/lib/format'
-import type { Payment, Project } from '@/lib/types'
+import type { Factura, Payment, Project } from '@/lib/types'
 
 export function ProjectCard({
   project,
   payments,
+  facturas,
   clientName,
 }: {
   project: Project
   payments: Payment[]
+  facturas: Factura[]
   clientName: string
 }) {
-  const fin = projectFinance(project, payments)
+  const fin = projectFinance(project, payments, [], facturas)
   return (
     <Link
       href={`/proyectos/${project.id}`}

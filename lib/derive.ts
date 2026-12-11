@@ -1,4 +1,4 @@
-import { estadoFactura } from './facturas'
+import { estadoFactura, saldoFactura } from './facturas'
 import { daysUntil } from './format'
 import {
   formatMoneyByCurrency,
@@ -30,9 +30,13 @@ export interface ProjectFinance {
   collected: number
   pending: number
   quotedByCurrency: MoneyByCurrency
-  /** Payments cobrados, every currency. */
+  /** Payments cobrados del desarrollo, every currency. */
   paidByCurrency: MoneyByCurrency
-  /** Recurring maintenance fees actually collected, every currency. */
+  /**
+   * Recurring maintenance fees actually collected, every currency: los cobros
+   * viejos de `maintenance_charges` más los pagos imputados a la factura de
+   * un mes (paso 32).
+   */
   maintenanceByCurrency: MoneyByCurrency
   /** Total money in: payments plus maintenance. */
   collectedByCurrency: MoneyByCurrency
@@ -53,13 +57,24 @@ export interface ProjectFinance {
   sinEquivalente: Payment[]
 }
 
+/**
+ * `facturas` es obligatorio a propósito: sin ellas no hay forma de saber qué
+ * pagos son del mantenimiento, y contarlos contra lo cotizado del desarrollo
+ * era justamente el error (paso 32).
+ */
 export function projectFinance(
   project: Project,
   payments: Payment[],
-  maintenanceCharges: MaintenanceCharge[] = [],
+  maintenanceCharges: MaintenanceCharge[],
+  facturas: Factura[],
 ): ProjectFinance {
-  // Every stored payment is money already received.
-  const paid = payments.filter((p) => p.projectId === project.id)
+  // Every stored payment is money already received. Los imputados a la
+  // factura de un mes de mantenimiento no son del desarrollo: van aparte.
+  const propios = payments.filter((p) => p.projectId === project.id)
+  const paid = propios.filter((p) => !esPagoDeMantenimiento(p, facturas))
+  const deMantenimiento = propios.filter((p) =>
+    esPagoDeMantenimiento(p, facturas),
+  )
 
   /**
    * Lo cobrado que descuenta de lo cotizado.
@@ -87,8 +102,9 @@ export function projectFinance(
   )
 
   const paidByCurrency = sumByCurrency(paid)
-  const maintenanceByCurrency = sumByCurrency(
-    maintenanceCharges.filter((c) => c.projectId === project.id),
+  const maintenanceByCurrency = mergeMoney(
+    sumByCurrency(maintenanceCharges.filter((c) => c.projectId === project.id)),
+    sumByCurrency(deMantenimiento),
   )
 
   const balance = project.quotedAmount - collected
@@ -495,6 +511,175 @@ export function facturasDeMantenimientoQueFaltan(
     anteriorCancelada = false
   }
   return faltan
+}
+
+// ---------------------------------------------------------------------
+// Cobrar mantenimiento: qué meses se pueden elegir
+// ---------------------------------------------------------------------
+
+export type EstadoDelMes = 'cobrado' | 'adeudado' | 'por-cobrar'
+
+export interface MesDeMantenimiento {
+  /** El mes que paga, día 1. */
+  periodo: string
+  /** Fecha y vencimiento que lleva su factura si hay que crearla. */
+  emitidaOn: string
+  venceOn: string
+  /** La factura de ese mes, si ya existe. */
+  factura: Factura | null
+  estado: EstadoDelMes
+  /** Lo que falta cobrar del mes, en `moneda`. */
+  saldo: number
+  moneda: Currency
+}
+
+/** La serie de vencimientos del plan, con el mismo ancla que la mora. */
+function serieDelPlan(
+  project: Project,
+  charges: MaintenanceCharge[],
+  today: Date,
+): string[] {
+  const m = project.maintenance
+  const own = charges.filter((c) => c.projectId === project.id)
+  const earliest = own.reduce<string | null>(
+    (min, c) => (min === null || c.chargedOn < min ? c.chargedOn : min),
+    null,
+  )
+  const anchor =
+    m.startDate ?? m.implementationDate ?? earliest ?? m.lastCollectedDate
+  if (!anchor) return []
+  const { past, next } = dueDateSeries(m, anchor, today)
+  if (!next) return past
+  // Dos meses por delante, por si alguien paga por adelantado.
+  const step = frequencyMonths[m.frequency]
+  const dia = Math.max(1, Math.min(m.dueDay, 28))
+  return [...past, next, moverMeses(next, step, dia), moverMeses(next, 2 * step, dia)]
+}
+
+/**
+ * Los meses del plan, del más viejo al más nuevo, con su factura y si ya
+ * están cobrados. Es lo que ofrece el formulario «Cobrar mantenimiento».
+ *
+ * Un mes está cobrado si su factura está cancelada o si lo tapa un cobro
+ * viejo del botón Cobrar (`maintenance_charges`). Las facturas abiertas de
+ * meses que quedaran fuera de la serie también entran: son deuda igual.
+ */
+export function mesesDeMantenimiento(
+  project: Project,
+  charges: MaintenanceCharge[],
+  facturas: Factura[],
+  payments: Payment[],
+  today = new Date(),
+): MesDeMantenimiento[] {
+  const m = project.maintenance
+  const serie = serieDelPlan(project, charges, today)
+  const pasados = new Set(
+    serie.filter((due) => (daysUntil(cierreDeVentana(m, due), today) ?? 0) < 0),
+  )
+  const tapados = tapadosPorCobros(
+    charges.filter((c) => c.projectId === project.id),
+    serie,
+  )
+  const propias = new Map<string, Factura>()
+  for (const f of facturas) {
+    if (f.projectId === project.id && f.periodo) propias.set(f.periodo, f)
+  }
+
+  const meses = new Map<string, MesDeMantenimiento>()
+  serie.forEach((due, i) => {
+    const periodo = periodoDeVencimiento(m, due)
+    const factura = propias.get(periodo) ?? null
+    const cancelada = factura
+      ? estadoFactura(factura, payments) === 'Cancelada'
+      : false
+    const estado: EstadoDelMes =
+      cancelada || tapados.has(i)
+        ? 'cobrado'
+        : pasados.has(due)
+          ? 'adeudado'
+          : 'por-cobrar'
+    meses.set(periodo, {
+      periodo,
+      emitidaOn: factura?.emitidaOn ?? due,
+      venceOn: factura?.venceOn ?? cierreDeVentana(m, due),
+      factura,
+      estado,
+      saldo: factura ? saldoFactura(factura, payments) : m.amount,
+      moneda: factura?.moneda ?? m.currency,
+    })
+  })
+
+  for (const [periodo, factura] of propias) {
+    if (meses.has(periodo)) continue
+    if (estadoFactura(factura, payments) === 'Cancelada') continue
+    meses.set(periodo, {
+      periodo,
+      emitidaOn: factura.emitidaOn,
+      venceOn: factura.venceOn ?? factura.emitidaOn,
+      factura,
+      estado: 'adeudado',
+      saldo: saldoFactura(factura, payments),
+      moneda: factura.moneda,
+    })
+  }
+
+  return [...meses.values()].sort((a, b) => a.periodo.localeCompare(b.periodo))
+}
+
+/** ¿Este pago es el cobro de un mes de mantenimiento? Lo dice su factura. */
+export function esPagoDeMantenimiento(
+  payment: Payment,
+  facturas: Factura[],
+): boolean {
+  if (!payment.facturaId) return false
+  return facturas.some((f) => f.id === payment.facturaId && f.periodo !== null)
+}
+
+/** El concepto suena a mantenimiento: «Mantenimiento», «Abono», «Cuota»… */
+export function conceptoDeMantenimiento(concept: string): boolean {
+  return /manten|abono|mensual|cuota/i.test(concept)
+}
+
+/**
+ * Pagos de mantenimiento cargados a mano por «Agregar pago», sin factura:
+ * la plata entró pero ningún mes figura cobrado y además descuentan del
+ * pendiente del desarrollo. Es lo que «Para revisar» ofrece pasar a su mes.
+ */
+export function pagosSueltosDeMantenimiento(
+  payments: Payment[],
+  projects: Project[],
+): Payment[] {
+  const conPlan = new Set(
+    projects.filter((p) => hasMaintenancePlan(p.maintenance)).map((p) => p.id),
+  )
+  return payments.filter(
+    (p) =>
+      p.facturaId === null &&
+      p.projectId !== null &&
+      conPlan.has(p.projectId) &&
+      conceptoDeMantenimiento(p.concept),
+  )
+}
+
+/**
+ * El mes que tapa un cobro hecho en `fecha`, con el mismo criterio que la
+ * mora: el período en el que cae. Sirve para proponer el mes al pasar un
+ * cobro viejo o un pago suelto a su factura.
+ */
+export function periodoDelCobro(
+  project: Project,
+  charges: MaintenanceCharge[],
+  fecha: string,
+  today = new Date(),
+): string | null {
+  const serie = serieDelPlan(project, charges, today)
+  if (serie.length === 0) return null
+  let index = 0
+  for (let i = 0; i < serie.length; i++) {
+    if (fecha >= serie[i]) index = i
+    else break
+  }
+  return periodoDeVencimiento(project.maintenance, serie[index])
 }
 
 // ---------------------------------------------------------------------

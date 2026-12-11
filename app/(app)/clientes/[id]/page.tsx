@@ -37,7 +37,8 @@ import { formatearTelefono } from '@/lib/telefono'
 
 export default function ClienteDetallePage() {
   const params = useParams<{ id: string }>()
-  const { clients, projects, payments, maintenanceCharges } = useStore()
+  const { clients, projects, payments, maintenanceCharges, facturas } =
+    useStore()
   const [editOpen, setEditOpen] = React.useState(false)
 
   const enriquecido = React.useMemo(
@@ -47,8 +48,9 @@ export default function ClienteDetallePage() {
         projects,
         payments,
         maintenanceCharges,
+        facturas,
       }).find((e) => e.client.id === params.id),
-    [clients, projects, payments, maintenanceCharges, params.id],
+    [clients, projects, payments, maintenanceCharges, facturas, params.id],
   )
 
   if (!enriquecido) {

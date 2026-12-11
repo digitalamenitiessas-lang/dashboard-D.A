@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { Plus } from 'lucide-react'
+import { Plus, Repeat } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,6 +24,7 @@ import { AccountSelect } from '@/components/caja/account-select'
 import { CotizacionHint } from '@/components/shared/cotizacion-hint'
 import { sugerenciaParaCobro, useCotizacion } from '@/lib/cotizacion'
 import { useStore } from '@/lib/store'
+import { conceptoDeMantenimiento, hasMaintenancePlan } from '@/lib/derive'
 import { formatMoney, todayIso } from '@/lib/format'
 import {
   aplicadoDelCobro,
@@ -47,10 +48,16 @@ export function AddPaymentDialog({
   open,
   onOpenChange,
   defaultProjectId,
+  onCobrarMantenimiento,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   defaultProjectId?: string
+  /**
+   * Abre «Cobrar mantenimiento». El mantenimiento NO se carga acá: un pago
+   * suelto no dice qué mes paga ni cancela su factura (paso 32).
+   */
+  onCobrarMantenimiento?: () => void
 }) {
   const { projects, accounts, payments, facturas, facturasReady, addPayment } =
     useStore()
@@ -92,6 +99,12 @@ export function AddPaymentDialog({
 
   const facturaElegida = facturas.find((f) => f.id === facturaId) ?? null
 
+  // El aviso aparece si el concepto suena a cuota, en un proyecto con plan.
+  const pareceMantenimiento =
+    !!project &&
+    hasMaintenancePlan(project.maintenance) &&
+    conceptoDeMantenimiento(concept)
+
   /**
    * ¿Hace falta decir a cuánto equivale? Se mira contra lo que el cobro
    * salda —la factura elegida o, si no hay, el proyecto— y no siempre contra
@@ -124,8 +137,10 @@ export function AddPaymentDialog({
    */
   const facturasAbiertas = React.useMemo(() => {
     if (!project) return []
+    // Las de un mes de mantenimiento tampoco: ésas se cobran con «Cobrar
+    // mantenimiento», que es lo que tapa el mes.
     return facturas
-      .filter((f) => f.projectId === project.id)
+      .filter((f) => f.projectId === project.id && f.periodo === null)
       .filter((f) => estadoFactura(f, payments) !== 'Cancelada')
   }, [facturas, payments, project])
 
@@ -245,11 +260,31 @@ export function AddPaymentDialog({
         <DialogHeader>
           <DialogTitle>Registrar pago</DialogTitle>
           <DialogDescription>
-            Un pago es plata que ya entró: cargá el concepto, el monto y la
-            fecha en que la cobraste.
+            Pagos del desarrollo o de un servicio suelto. El mantenimiento
+            mensual se cobra con «Cobrar mantenimiento».
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
+          {pareceMantenimiento ? (
+            <div className="flex flex-col gap-2 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] p-3">
+              <p className="text-xs leading-relaxed text-pretty">
+                ¿Es la cuota de mantenimiento? Cobrala con «Cobrar
+                mantenimiento»: así queda imputada al mes que paga, cancela su
+                factura y no descuenta de lo cotizado del desarrollo.
+              </p>
+              {onCobrarMantenimiento ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="self-start"
+                  onClick={onCobrarMantenimiento}
+                >
+                  <Repeat data-icon="inline-start" />
+                  Cobrar mantenimiento
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
           {!defaultProjectId ? (
             <Field>
               <FieldLabel>Proyecto</FieldLabel>
