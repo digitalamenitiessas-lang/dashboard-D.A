@@ -5,6 +5,7 @@ import {
   Activity,
   Bell,
   CircleAlert,
+  CircleDollarSign,
   Clock,
   FolderKanban,
   Lightbulb,
@@ -30,12 +31,23 @@ import {
   type AlertLevel,
 } from '@/lib/derive'
 import { asuntosSilenciados } from '@/lib/avisos'
-import { formatMoney, formatDate, relativeDays, daysUntil } from '@/lib/format'
+import { accountBalances, totalByCurrency } from '@/lib/caja'
+import { estadoFactura, saldoFactura } from '@/lib/facturas'
+import { expenseEntries, monthRange, spentByCurrency } from '@/lib/gastos'
 import {
-  collectionRatio,
+  formatMoney,
+  formatDate,
+  relativeDays,
+  daysUntil,
+  todayIso,
+} from '@/lib/format'
+import {
   formatMoneyByCurrency,
   isEmptyMoney,
   mergeMoney,
+  subtractMoney,
+  sumByCurrency,
+  type MoneyByCurrency,
 } from '@/lib/money'
 import { ACTIVE_STATUSES } from '@/lib/status'
 import { cn } from '@/lib/utils'
@@ -44,6 +56,23 @@ const alertDot: Record<AlertLevel, string> = {
   critical: 'bg-red-400',
   warning: 'bg-amber-300',
   info: 'bg-neon-blue',
+}
+
+/** Un monto por moneda, o «—» si no hay nada. */
+const dinero = (m: MoneyByCurrency) =>
+  isEmptyMoney(m) ? '—' : formatMoneyByCurrency(m)
+
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** «noviembre», del día 1 de un mes. */
+const nombreMes = (iso: string) =>
+  new Date(iso + 'T00:00:00').toLocaleDateString('es-AR', { month: 'long' })
+
+/** Un día cualquiera del mes anterior a `iso` (el 15, para no caer en bordes). */
+function diaDelMesAnterior(iso: string): string {
+  const d = new Date(iso.slice(0, 7) + '-15T00:00:00')
+  d.setMonth(d.getMonth() - 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-15`
 }
 
 export default function DashboardPage() {
@@ -57,6 +86,10 @@ export default function DashboardPage() {
     facturas,
     tickets,
     ticketsReady,
+    accounts,
+    movements,
+    cajaReady,
+    gastosReady,
     seguimientos,
     avisos,
   } = useStore()
@@ -64,31 +97,70 @@ export default function DashboardPage() {
   const finances = projects.map((p) =>
     projectFinance(p, payments, maintenanceCharges, facturas),
   )
-  const totalQuoted = mergeMoney(...finances.map((f) => f.quotedByCurrency))
-  const totalPaid = mergeMoney(...finances.map((f) => f.paidByCurrency))
-  const totalMaintenance = mergeMoney(
-    ...finances.map((f) => f.maintenanceByCurrency),
-  )
-  // Income is payments plus recurring fees; the outstanding balance is only
-  // ever measured against the quoted work, so maintenance stays out of it.
-  const totalCollected = mergeMoney(totalPaid, totalMaintenance)
-  // El piso en cero se pone proyecto por proyecto: si se pusiera recién sobre
-  // el total, un proyecto cobrado de más taparía la deuda de otro.
-  const pending = mergeMoney(...finances.map((f) => f.pendingByCurrency))
-  const collectedPct = collectionRatio(totalQuoted, totalPaid)
+  const hoy = todayIso()
 
-  const own = projects.filter((p) => p.type === 'propio').length
-  const third = projects.filter((p) => p.type === 'terceros').length
+  // ---- Plata ----------------------------------------------------------
+  // Lo que hay hoy: lo mismo que el «Disponible» de Caja.
+  const disponible = totalByCurrency(
+    accountBalances({ accounts, movements, payments, maintenanceCharges }).filter(
+      (b) =>
+        !b.account.archived &&
+        b.account.kind !== 'Inversión' &&
+        b.account.kind !== 'Retiros',
+    ),
+  )
+
+  // Lo cobrado en un mes: pagos y cobros viejos de mantenimiento.
+  const cobradoEn = (desde: string, hasta: string) =>
+    sumByCurrency([
+      ...payments.filter((p) => p.paidDate >= desde && p.paidDate <= hasta),
+      ...maintenanceCharges.filter(
+        (c) => c.chargedOn >= desde && c.chargedOn <= hasta,
+      ),
+    ])
+  const mes = monthRange(hoy)
+  const mesPasado = monthRange(diaDelMesAnterior(hoy))
+  const cobradoMes = cobradoEn(mes.from, mes.to)
+  const cobradoMesPasado = cobradoEn(mesPasado.from, mesPasado.to)
+  const gastadoMes = spentByCurrency(
+    expenseEntries({ movements, accounts }, mes),
+  )
+  const resultadoMes = subtractMoney(cobradoMes, gastadoMes)
+  const resultadoNegativo = Object.values(resultadoMes).some((v) => v < 0)
+
+  // Lo que los clientes deben de verdad: facturas ya emitidas sin cancelar.
+  // Las de meses que todavía no llegaron no cuentan.
+  const abiertas = facturas.filter(
+    (f) => f.emitidaOn <= hoy && estadoFactura(f, payments) !== 'Cancelada',
+  )
+  const porCobrar = sumByCurrency(
+    abiertas.map((f) => ({ amount: saldoFactura(f, payments), currency: f.moneda })),
+  )
+  const vencidas = abiertas.filter((f) => (f.venceOn ?? f.emitidaOn) < hoy)
+  const totalVencido = sumByCurrency(
+    vencidas.map((f) => ({ amount: saldoFactura(f, payments), currency: f.moneda })),
+  )
+
+  // Lo que falta cobrar de los desarrollos cotizados, facturado o no.
+  const desarrolloPendiente = mergeMoney(
+    ...finances.map((f) => f.pendingByCurrency),
+  )
+
+  // ---- Operación ------------------------------------------------------
   const active = projects.filter((p) => ACTIVE_STATUSES.includes(p.status)).length
-  const implemented = projects.filter(
-    (p) => p.status === 'Implementado' || p.status === 'En mantenimiento',
-  ).length
   const blocked = projects.filter((p) => p.status === 'Bloqueado').length
   const delayed = projects.filter(
     (p) =>
       p.estimatedDelivery &&
       (daysUntil(p.estimatedDelivery) ?? 0) < 0 &&
       !['Implementado', 'En mantenimiento', 'Finalizado'].includes(p.status),
+  ).length
+
+  const planesActivos = projects.filter((p) => p.maintenance.status === 'Activo')
+  const planesConDeuda = planesActivos.filter(
+    (p) =>
+      maintenancePeriods(p, maintenanceCharges, facturas, payments).overdue
+        .length > 0,
   ).length
 
   const recentPayments = [...payments]
@@ -148,50 +220,93 @@ export default function DashboardPage() {
         description="Estado comercial, financiero, técnico y operativo de Digital Amenities."
       />
 
-      {/* Top KPIs */}
+      {/* La plata: cuánto hay, cuánto entró, cuánto deben y cómo va el mes.
+          Antes la primera era «Total cobrado» desde siempre, que al lado de
+          Caja parecía no cerrar y no servía para decidir nada. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="Total cotizado"
-          value={formatMoneyByCurrency(totalQuoted)}
-          hint={`${projects.length} proyectos`}
-          icon={TrendingUp}
-          accent="blue"
-        />
-        <StatCard
-          label="Total cobrado"
-          value={formatMoneyByCurrency(totalCollected)}
-          hint={
-            isEmptyMoney(totalMaintenance)
-              ? collectedPct !== null
-                ? `${collectedPct}% del total`
-                : 'Cobros de proyectos'
-              : `Incluye ${formatMoneyByCurrency(totalMaintenance)} de mantenimientos`
-          }
+          label="En caja hoy"
+          value={cajaReady ? dinero(disponible) : '—'}
+          hint="Cajas, bancos y billeteras"
           icon={Wallet}
           accent="green"
         />
         <StatCard
-          label="Saldo pendiente"
-          value={formatMoneyByCurrency(pending)}
-          hint="Por cobrar de lo cotizado"
-          icon={Clock}
-          accent="violet"
+          label="Cobrado este mes"
+          value={dinero(cobradoMes)}
+          hint={`${mayuscula(nombreMes(mesPasado.from))}: ${dinero(cobradoMesPasado)}`}
+          icon={TrendingUp}
+          accent="blue"
         />
         <StatCard
-          label="Proyectos activos"
-          value={active}
-          hint={`${own} propios · ${third} terceros`}
-          icon={FolderKanban}
-          accent="neutral"
+          label="Por cobrar"
+          value={dinero(porCobrar)}
+          hint={
+            vencidas.length === 0
+              ? abiertas.length === 0
+                ? 'Ninguna factura abierta'
+                : `${abiertas.length} factura(s) abiertas, ninguna vencida`
+              : `${vencidas.length} vencida(s): ${dinero(totalVencido)}`
+          }
+          icon={Clock}
+          accent={vencidas.length > 0 ? 'red' : 'violet'}
+        />
+        <StatCard
+          label="Resultado del mes"
+          value={gastosReady ? dinero(resultadoMes) : '—'}
+          hint={`Cobrado menos gastado (${dinero(gastadoMes)})`}
+          icon={Activity}
+          accent={resultadoNegativo ? 'red' : 'green'}
         />
       </div>
 
-      {/* Status breakdown */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="Implementados" value={implemented} accent="green" />
-        <StatCard label="Demorados" value={delayed} accent={delayed ? 'red' : 'neutral'} />
-        <StatCard label="Bloqueados" value={blocked} accent={blocked ? 'red' : 'neutral'} />
-        <StatCard label="Total proyectos" value={projects.length} accent="neutral" />
+      {/* La operación: qué necesita atención. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          label="Proyectos en curso"
+          value={active}
+          hint={
+            delayed + blocked === 0
+              ? 'Todos en fecha'
+              : [
+                  delayed ? `${delayed} demorado(s)` : null,
+                  blocked ? `${blocked} bloqueado(s)` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+          }
+          icon={FolderKanban}
+          accent={delayed + blocked > 0 ? 'red' : 'neutral'}
+        />
+        <StatCard
+          label="Mantenimientos"
+          value={planesActivos.length}
+          hint={
+            planesConDeuda === 0
+              ? 'Todos al día'
+              : `${planesConDeuda} con cuotas vencidas`
+          }
+          icon={Wrench}
+          accent={planesConDeuda > 0 ? 'red' : 'neutral'}
+        />
+        <StatCard
+          label="Tickets abiertos"
+          value={ticketsReady ? openTickets.length : '—'}
+          hint={
+            ticketsByGrade[3] > 0
+              ? `${ticketsByGrade[3]} urgente(s)`
+              : 'Ninguno urgente'
+          }
+          icon={TicketIcon}
+          accent={ticketsByGrade[3] > 0 ? 'red' : 'neutral'}
+        />
+        <StatCard
+          label="Desarrollos por cobrar"
+          value={dinero(desarrolloPendiente)}
+          hint="De lo cotizado, facturado o no"
+          icon={CircleDollarSign}
+          accent="neutral"
+        />
       </div>
 
       <FlujoMensual />
