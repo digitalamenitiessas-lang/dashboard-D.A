@@ -176,6 +176,19 @@ export default function GastosPage() {
     comprometidoEstructura,
   )
 
+  // Los dados de baja que no deben nada no van en la tabla: con un plan
+  // terminado arriba de todo, la pestaña parecía tener gastos fijos que ya no
+  // existen. Quedan plegados abajo, por si hay que mirar su historial.
+  const [verDeBaja, setVerDeBaja] = React.useState(false)
+  const vigentes = board.filter(
+    (s) =>
+      s.overdue.length > 0 ||
+      s.expense.endedOn === null ||
+      s.expense.endedOn >= hoy,
+  )
+  const deBaja = board.filter((s) => !vigentes.includes(s))
+  const filasFijos = verDeBaja ? [...vigentes, ...deBaja] : vigentes
+
   const conMora = board.filter((s) => s.overdue.length > 0)
   const periodosVencidos = conMora.reduce((n, s) => n + s.overdue.length, 0)
 
@@ -537,7 +550,7 @@ export default function GastosPage() {
 
         {/* FIJOS */}
         <TabsContent value="fijos" className="mt-4">
-          {board.length === 0 ? (
+          {filasFijos.length === 0 ? (
             <Empty className="glass rounded-2xl">
               <EmptyHeader>
                 <EmptyTitle>Sin gastos fijos</EmptyTitle>
@@ -552,6 +565,15 @@ export default function GastosPage() {
                   <Plus data-icon="inline-start" />
                   Nuevo gasto fijo
                 </Button>
+                {deBaja.length > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setVerDeBaja(true)}
+                  >
+                    Ver {deBaja.length} dado(s) de baja
+                  </Button>
+                ) : null}
               </EmptyContent>
             </Empty>
           ) : (
@@ -571,7 +593,7 @@ export default function GastosPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {board.map((status) => {
+                  {filasFijos.map((status) => {
                     const e = status.expense
                     const vigente = isActiveOn(e, hoy)
                     const next = status.next
@@ -707,6 +729,19 @@ export default function GastosPage() {
                   })}
                 </TableBody>
               </Table>
+              {deBaja.length > 0 ? (
+                <div className="flex justify-center border-t border-white/5 p-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setVerDeBaja((v) => !v)}
+                  >
+                    {verDeBaja
+                      ? 'Ocultar los dados de baja'
+                      : `Ver ${deBaja.length} dado(s) de baja`}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           )}
         </TabsContent>
