@@ -71,6 +71,9 @@ export default function AlertasPage() {
     tickets,
     seguimientos,
     avisos,
+    piezas,
+    contenidoReady,
+    loading,
   } = useStore()
   const [levelFilter, setLevelFilter] = React.useState<string>('todas')
   const [categoryFilter, setCategoryFilter] = React.useState('todas')
@@ -90,6 +93,7 @@ export default function AlertasPage() {
     payments,
     tickets: seccionVisible('/tickets') ? tickets : [],
     seguimientos,
+    piezas: !loading && contenidoReady && seccionVisible('/contenido') ? piezas : null,
   }).filter((a) => !callados.has(a.id))
 
   const silenciados = React.useMemo(() => avisos.filter(estaSilenciado), [avisos])
@@ -227,13 +231,13 @@ export default function AlertasPage() {
                           {formatDate(a.date)}
                         </span>
                       ) : null}
-                      {a.projectId ? (
-                        // Único acceso al proyecto: el ícono sigue en 16px,
-                        // el área tocable pasa a 40.
+                      {a.projectId || a.href ? (
+                        // Único acceso al proyecto (o a la pieza): el ícono
+                        // sigue en 16px, el área tocable pasa a 40.
                         <Link
-                          href={`/proyectos/${a.projectId}`}
+                          href={a.href ?? `/proyectos/${a.projectId}`}
                           className="-m-2 inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-neon-green md:size-8"
-                          aria-label="Ver proyecto"
+                          aria-label={a.href ? 'Ver' : 'Ver proyecto'}
                         >
                           <ArrowUpRight className="size-4" />
                         </Link>

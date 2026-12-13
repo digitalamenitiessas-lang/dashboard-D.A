@@ -324,3 +324,33 @@ export function useTablero() {
 }
 
 export type Tablero = ReturnType<typeof useTablero>
+
+/**
+ * Sólo quién es quién y quién soy yo, para las pantallas que asignan un
+ * responsable sin cargar todo el tablero (Contenido). Si `28_tablero.sql`
+ * no está corrido, la lista queda vacía y el selector dice «Sin responsable».
+ */
+export function useMiembros() {
+  const supabase = React.useMemo(() => createClient(), [])
+  const [yo, setYo] = React.useState<string | null>(null)
+  const [miembros, setMiembros] = React.useState<Miembro[]>([])
+
+  React.useEffect(() => {
+    let vivo = true
+    void Promise.all([
+      supabase.auth.getUser(),
+      supabase.from('miembros').select('*').order('nombre'),
+    ]).then(([u, mi]) => {
+      if (!vivo) return
+      setYo(u.data.user?.id ?? null)
+      if (!mi.error) {
+        setMiembros((mi.data ?? []).map((r) => ({ userId: r.user_id, nombre: r.nombre })))
+      }
+    })
+    return () => {
+      vivo = false
+    }
+  }, [supabase])
+
+  return { yo, miembros }
+}

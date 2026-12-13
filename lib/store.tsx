@@ -40,6 +40,14 @@ import {
   ticketToRow,
 } from './mappers'
 import type { Aviso } from './avisos'
+import {
+  aPieza,
+  aSemana,
+  filaPieza,
+  type Pieza,
+  type PiezaInput,
+  type SemanaInstagram,
+} from './contenido/datos'
 import type {
   Plantilla,
   Propuesta,
@@ -188,6 +196,21 @@ interface StoreValue {
     titulo?: string,
   ) => Promise<boolean>
   reactivarAviso: (asunto: string) => Promise<boolean>
+  /** Contenido para Instagram (`42_contenido.sql`). */
+  piezas: Pieza[]
+  semanasInstagram: SemanaInstagram[]
+  /** False mientras no se haya corrido `42_contenido.sql`. */
+  contenidoReady: boolean
+  /**
+   * Sin `id` crea; con `id` cambia sólo lo que venga en `input`. Devuelve
+   * la pieza como quedó en la base (con los sellos del trigger), o null.
+   */
+  guardarPieza: (input: PiezaInput, id?: string) => Promise<Pieza | null>
+  borrarPieza: (id: string) => Promise<boolean>
+  guardarSemanaInstagram: (
+    semana: string,
+    datos: Partial<Omit<SemanaInstagram, 'semana'>>,
+  ) => Promise<boolean>
   refresh: () => Promise<void>
 
   // Toda mutación contesta si el dato quedó guardado: `true` si salió bien,
@@ -467,6 +490,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [propuestasReady, setPropuestasReady] = React.useState(true)
   const [avisos, setAvisos] = React.useState<Aviso[]>([])
   const [avisosReady, setAvisosReady] = React.useState(true)
+  const [piezas, setPiezas] = React.useState<Pieza[]>([])
+  const [semanasInstagram, setSemanasInstagram] = React.useState<SemanaInstagram[]>([])
+  const [contenidoReady, setContenidoReady] = React.useState(true)
 
   /**
    * Surfaces the failure to the user and keeps it out of the happy path.
@@ -488,7 +514,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const refresh = React.useCallback(async () => {
     try {
-      const [p, c, pay, n, a, t, mc, acc, mov, fe, tk, sg, fa, pv, fp, pr, av, per] =
+      const [p, c, pay, n, a, t, mc, acc, mov, fe, tk, sg, fa, pv, fp, pr, av, per, cp, ism] =
         await Promise.all([
         supabase
           .from('projects')
@@ -561,6 +587,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Sólo para saber si existe la columna del paso 27. Con `*` no hay
         // forma de distinguir «no está» de «no hay facturas todavía».
         supabase.from('facturas').select('periodo').limit(1),
+        supabase
+          .from('contenido_piezas')
+          .select('*')
+          .order('fecha', { ascending: false, nullsFirst: true })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('instagram_semanas')
+          .select('*')
+          .order('semana', { ascending: false }),
         ])
 
       // Caja is the newest module: if 08_caja.sql hasn't been run yet its
@@ -602,6 +637,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const avisosMissing = missing(av.error)
       setAvisosReady(!avisosMissing)
 
+      const contenidoMissing = missing(cp.error) || missing(ism.error)
+      setContenidoReady(!contenidoMissing)
+
       const firstError =
         p.error ||
         c.error ||
@@ -617,7 +655,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         (facturasMissing ? null : fa.error) ||
         (proveedoresMissing ? null : pv.error || fp.error) ||
         (propuestasMissing ? null : pr.error) ||
-        (avisosMissing ? null : av.error)
+        (avisosMissing ? null : av.error) ||
+        (contenidoMissing ? null : cp.error || ism.error)
       if (firstError) throw firstError
 
       setProjects((p.data ?? []).map(mapProject))
@@ -637,6 +676,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setFacturasProveedor((fp.data ?? []).map(mapFacturaProveedor))
       setPropuestas((pr.data ?? []).map(mapPropuesta))
       setAvisos((av.data ?? []).map(mapAviso))
+      setPiezas((cp.data ?? []).map(aPieza))
+      setSemanasInstagram((ism.data ?? []).map(aSemana))
       setError(null)
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
@@ -1666,6 +1707,73 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   )
 
   // -------------------------------------------------------------------
+  // Contenido para Instagram
+  // -------------------------------------------------------------------
+  const guardarPieza = React.useCallback(
+    async (input: PiezaInput, id?: string) => {
+      try {
+        const fila = filaPieza(input)
+        const { data, error } = id
+          ? await supabase.from('contenido_piezas').update(fila).eq('id', id).select().single()
+          : await supabase.from('contenido_piezas').insert(fila).select().single()
+        if (error) throw error
+        const pieza = aPieza(data)
+        setPiezas((prev) =>
+          id ? prev.map((x) => (x.id === id ? pieza : x)) : [pieza, ...prev],
+        )
+        return pieza
+      } catch (e) {
+        fail(id ? 'guardar la pieza' : 'crear la pieza', e)
+        return null
+      }
+    },
+    [supabase, fail],
+  )
+
+  const borrarPieza = React.useCallback(
+    async (id: string) => {
+      try {
+        const { error } = await supabase.from('contenido_piezas').delete().eq('id', id)
+        if (error) throw error
+        setPiezas((prev) => prev.filter((x) => x.id !== id))
+        return true
+      } catch (e) {
+        fail('borrar la pieza', e)
+        return false
+      }
+    },
+    [supabase, fail],
+  )
+
+  const guardarSemanaInstagram = React.useCallback(
+    async (semana: string, datos: Partial<Omit<SemanaInstagram, 'semana'>>) => {
+      try {
+        const fila: Record<string, unknown> = { semana }
+        if (datos.seguidores !== undefined) fila.seguidores = datos.seguidores
+        if (datos.consultasTotales !== undefined) fila.consultas_totales = datos.consultasTotales
+        if (datos.nota !== undefined) fila.nota = datos.nota
+        const { data, error } = await supabase
+          .from('instagram_semanas')
+          .upsert(fila, { onConflict: 'semana' })
+          .select()
+          .single()
+        if (error) throw error
+        const guardada = aSemana(data)
+        setSemanasInstagram((prev) =>
+          [...prev.filter((x) => x.semana !== semana), guardada].sort((a, b) =>
+            b.semana.localeCompare(a.semana),
+          ),
+        )
+        return true
+      } catch (e) {
+        fail('guardar la semana', e)
+        return false
+      }
+    },
+    [supabase, fail],
+  )
+
+  // -------------------------------------------------------------------
   // Silenciar avisos
   //
   // Van por RPC y no por un update directo porque la base es la que sabe
@@ -2585,6 +2693,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       avisosReady,
       silenciarAviso,
       reactivarAviso,
+      piezas,
+      semanasInstagram,
+      contenidoReady,
+      guardarPieza,
+      borrarPieza,
+      guardarSemanaInstagram,
       refresh,
       addProject,
       updateProject,
@@ -2675,6 +2789,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       avisosReady,
       silenciarAviso,
       reactivarAviso,
+      piezas,
+      semanasInstagram,
+      contenidoReady,
+      guardarPieza,
+      borrarPieza,
+      guardarSemanaInstagram,
       refresh,
       addProject,
       updateProject,

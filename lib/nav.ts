@@ -5,6 +5,7 @@ import {
   FolderKanban,
   Landmark,
   LayoutDashboard,
+  Megaphone,
   Receipt,
   SquareKanban,
   StickyNote,
@@ -52,6 +53,9 @@ export const navItems: NavItem[] = [
   { label: 'Proveedores', href: '/proveedores', icon: Truck, oculto: true },
   { label: 'Mantenimientos', href: '/mantenimientos', icon: Wrench },
   { label: 'Tickets', href: '/tickets', icon: Ticket, oculto: true },
+  // Instagram: el ritmo de la semana, las ideas y los números (paso 42).
+  // Va al lado de Web: las dos son la cara de afuera de la empresa.
+  { label: 'Contenido', href: '/contenido', icon: Megaphone },
   // Visitas de digitalamenities.com.ar (paso 29).
   { label: 'Web', href: '/web', icon: Globe },
   { label: 'Notas e ideas', href: '/notas', icon: StickyNote, oculto: true },

@@ -1,5 +1,13 @@
 import { estadoFactura, saldoFactura } from './facturas'
-import { daysUntil } from './format'
+import { daysUntil, todayIso } from './format'
+import {
+  diasPublicada,
+  faltanNumeros,
+  lugaresDeSemana,
+  lunesDe,
+  sumarDias,
+  type Pieza,
+} from './contenido/datos'
 import {
   formatMoneyByCurrency,
   mergeMoney,
@@ -833,6 +841,8 @@ export interface AlertItem {
   detail: string
   projectId: string | null
   date: string | null
+  /** Adónde lleva la alerta cuando no es un proyecto (las de Contenido). */
+  href?: string
 }
 
 /**
@@ -862,6 +872,12 @@ interface AlertInput {
   tickets: Ticket[]
   /** Ídem con `12_seguimientos.sql`. */
   seguimientos: Seguimiento[]
+  /**
+   * Contenido para Instagram. `null` = sin alertas de Contenido: la sección
+   * está oculta o `42_contenido.sql` no se corrió. No es `[]` a propósito:
+   * una lista vacía de verdad SÍ alerta (la semana no tiene nada).
+   */
+  piezas: Pieza[] | null
 }
 
 /** dd/mm, que es todo lo que entra en el detalle de una alerta. */
@@ -882,6 +898,7 @@ export function buildAlerts({
   payments,
   tickets,
   seguimientos,
+  piezas,
 }: AlertInput): AlertItem[] {
   const alerts: AlertItem[] = []
 
@@ -1079,6 +1096,105 @@ export function buildAlerts({
     })
   }
 
+  if (piezas) alerts.push(...alertasDeContenido(piezas))
+
   const order: Record<AlertLevel, number> = { critical: 0, warning: 1, info: 2 }
   return alerts.sort((a, b) => order[a.level] - order[b.level])
+}
+
+/**
+ * Las alertas de Instagram. Tres cosas, nada más:
+ *
+ * - Un lugar del ritmo de ESTA semana que viene sin pieza. Hoy o mañana es
+ *   warning; más adelante, info.
+ * - La semana que viene incompleta. Info hasta el jueves; desde el viernes,
+ *   warning: es cuando hay que decidir las ideas para llegar.
+ * - Una pieza publicada sin números, a partir de `DIAS_PARA_NUMEROS`.
+ *   Warning a los 10 días: Instagram guarda los de las historias dos
+ *   semanas y después se pierden.
+ *
+ * Una pieza en producción con la fecha pasada también avisa: o se publicó y
+ * nadie la marcó, o se cayó.
+ *
+ * Los ids llevan la fecha o la pieza: silenciar «la semana del 21» no tiene
+ * que callar la del 28.
+ */
+function alertasDeContenido(piezas: Pieza[], hoy = todayIso()): AlertItem[] {
+  const alerts: AlertItem[] = []
+  const lunes = lunesDe(hoy)
+  const proximo = sumarDias(lunes, 7)
+
+  for (const l of lugaresDeSemana(lunes, piezas)) {
+    if (l.pieza || l.fecha < hoy) continue
+    const d = daysUntil(l.fecha) ?? 0
+    alerts.push({
+      id: `ig-${l.fecha}`,
+      level: d <= 1 ? 'warning' : 'info',
+      category: 'Instagram',
+      title:
+        d === 0
+          ? `Hoy tocan ${l.que.toLowerCase()} y no hay nada`
+          : `${l.label} ${shortDay(l.fecha)}: ${l.que.toLowerCase()} sin preparar`,
+      detail: l.propuestas.length
+        ? 'Hay una idea esperando que alguien la apruebe.'
+        : 'Elegí una idea del banco o pedile una a la IA.',
+      projectId: null,
+      date: l.fecha,
+      href: '/contenido',
+    })
+  }
+
+  const siguiente = lugaresDeSemana(proximo, piezas)
+  const cubiertos = siguiente.filter((l) => l.pieza).length
+  if (cubiertos < siguiente.length) {
+    const ideas = siguiente.reduce((n, l) => n + (l.pieza ? 0 : l.propuestas.length), 0)
+    const diaDeHoy = daysUntil(proximo) ?? 7
+    alerts.push({
+      id: `ig-semana-${proximo}`,
+      // Faltan 3 días o menos para el lunes: viernes, sábado o domingo.
+      level: diaDeHoy <= 3 ? 'warning' : 'info',
+      category: 'Instagram',
+      title: `La semana que viene tiene ${cubiertos} de ${siguiente.length}`,
+      detail: ideas
+        ? `${ideas === 1 ? 'Hay una idea' : `Hay ${ideas} ideas`} para aprobar.`
+        : 'Llenala con la IA o con ideas del banco.',
+      projectId: null,
+      date: proximo,
+      href: '/contenido',
+    })
+  }
+
+  for (const p of piezas) {
+    if (
+      p.fecha &&
+      p.fecha < hoy &&
+      (p.estado === 'en_produccion' || p.estado === 'lista')
+    ) {
+      alerts.push({
+        id: `ig-pieza-${p.id}`,
+        level: 'warning',
+        category: 'Instagram',
+        title: `¿Se publicó? · ${p.titulo}`,
+        detail: `Era para el ${shortDay(p.fecha)} y sigue ${p.estado === 'lista' ? 'lista' : 'en producción'}.`,
+        projectId: null,
+        date: p.fecha,
+        href: `/contenido/${p.id}`,
+      })
+    }
+    if (faltanNumeros(p, hoy)) {
+      const dias = diasPublicada(p, hoy) ?? 0
+      alerts.push({
+        id: `ig-numeros-${p.id}`,
+        level: dias >= 10 ? 'warning' : 'info',
+        category: 'Instagram',
+        title: `Faltan los números · ${p.titulo}`,
+        detail: `Publicada hace ${dias} día(s). Cargalos desde las estadísticas de Instagram.`,
+        projectId: null,
+        date: p.fecha,
+        href: `/contenido/${p.id}#numeros`,
+      })
+    }
+  }
+
+  return alerts
 }

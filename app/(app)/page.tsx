@@ -9,6 +9,7 @@ import {
   Clock,
   FolderKanban,
   Lightbulb,
+  Megaphone,
   Ticket as TicketIcon,
   TrendingUp,
   Wallet,
@@ -53,6 +54,7 @@ import {
 import { ACTIVE_STATUSES } from '@/lib/status'
 import { seccionVisible } from '@/lib/nav'
 import { aPesos } from '@/lib/monedas'
+import { lugaresDeSemana, lunesDe } from '@/lib/contenido/datos'
 import { usePesos } from '@/lib/use-pesos'
 import { cn } from '@/lib/utils'
 
@@ -93,6 +95,9 @@ export default function DashboardPage() {
     gastosReady,
     seguimientos,
     avisos,
+    piezas,
+    contenidoReady,
+    loading,
   } = useStore()
 
   // Un solo número en pesos, al dólar de hoy (lib/monedas.ts).
@@ -216,6 +221,7 @@ export default function DashboardPage() {
   // primeros son, literalmente, lo más urgente que hay sin resolver.
   const verTickets = seccionVisible('/tickets')
   const verNotas = seccionVisible('/notas')
+  const verContenido = seccionVisible('/contenido') && contenidoReady
   const openTickets = tickets.filter(isTicketOpen)
   const ticketsByGrade = openTicketsByGrade(tickets)
   const topTickets = openTickets.slice(0, 5)
@@ -232,9 +238,16 @@ export default function DashboardPage() {
     payments,
     tickets,
     seguimientos,
+    piezas: !loading && contenidoReady && verContenido ? piezas : null,
   })
     .filter((a) => !callados.has(a.id))
     .slice(0, 5)
+
+  // Instagram: cuántos lugares del ritmo de esta semana tienen pieza.
+  const semanaIg = lugaresDeSemana(lunesDe(hoy), piezas)
+  const igCubiertos = semanaIg.filter((l) => l.pieza).length
+  const igPublicados = semanaIg.filter((l) => l.pieza?.estado === 'publicada').length
+  const igFaltaHoy = semanaIg.some((l) => l.fecha === hoy && !l.pieza)
 
   const recentProjects = [...projects]
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -299,7 +312,13 @@ export default function DashboardPage() {
       <div
         className={cn(
           'grid grid-cols-2 gap-3',
-          verTickets ? 'lg:grid-cols-4' : 'lg:grid-cols-3',
+          // Una columna por tarjeta: tickets y contenido aparecen según la
+          // sección esté a la vista.
+          verTickets && verContenido
+            ? 'lg:grid-cols-5'
+            : verTickets || verContenido
+              ? 'lg:grid-cols-4'
+              : 'lg:grid-cols-3',
         )}
       >
         <StatCard
@@ -341,6 +360,23 @@ export default function DashboardPage() {
           icon={TicketIcon}
           accent={ticketsByGrade[3] > 0 ? 'red' : 'neutral'}
         />
+        )}
+        {verContenido && (
+          <Link href="/contenido" className="contents">
+            <StatCard
+              label="Instagram esta semana"
+              value={`${igCubiertos} de ${semanaIg.length}`}
+              hint={
+                igFaltaHoy
+                  ? 'Hoy toca publicar y no hay nada'
+                  : igCubiertos === semanaIg.length
+                    ? `${igPublicados} publicada(s)`
+                    : `Faltan ${semanaIg.length - igCubiertos} por preparar`
+              }
+              icon={Megaphone}
+              accent={igFaltaHoy ? 'red' : igCubiertos === semanaIg.length ? 'green' : 'violet'}
+            />
+          </Link>
         )}
         <StatCard
           label="Desarrollos por cobrar"

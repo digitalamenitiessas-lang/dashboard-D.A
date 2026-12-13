@@ -31,6 +31,9 @@ export function AlertsMenu() {
     tickets,
     seguimientos,
     avisos,
+    piezas,
+    contenidoReady,
+    loading,
   } = useStore()
   // La campana también respeta los silencios. Si no, se calla el push pero el
   // globito rojo sigue ahí todos los días — que es la misma molestia con otra
@@ -47,6 +50,7 @@ export function AlertsMenu() {
     payments,
     tickets: seccionVisible('/tickets') ? tickets : [],
     seguimientos,
+    piezas: !loading && contenidoReady && seccionVisible('/contenido') ? piezas : null,
   }).filter((a) => !callados.has(a.id))
   const criticalCount = alerts.filter((a) => a.level === 'critical').length
 
