@@ -32,6 +32,7 @@ import { useStore } from '@/lib/store'
 import { buildAlerts, type AlertItem, type AlertLevel } from '@/lib/derive'
 import { asuntosSilenciados, estaSilenciado } from '@/lib/avisos'
 import { formatDate } from '@/lib/format'
+import { seccionVisible } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 const levelLabel: Record<AlertLevel, string> = {
@@ -78,14 +79,16 @@ export default function AlertasPage() {
   // callada que igual suma al numerito de «críticas» deja el numerito sin
   // significado, que es lo mismo que no tenerlo.
   const callados = React.useMemo(() => asuntosSilenciados(avisos), [avisos])
+  // Las secciones ocultas (lib/nav.ts) no generan alertas: llevarían a una
+  // página que no está en el menú.
   const alerts = buildAlerts({
     projects,
-    notes,
+    notes: seccionVisible('/notas') ? notes : [],
     tasks,
     maintenanceCharges,
     facturas,
     payments,
-    tickets,
+    tickets: seccionVisible('/tickets') ? tickets : [],
     seguimientos,
   }).filter((a) => !callados.has(a.id))
 

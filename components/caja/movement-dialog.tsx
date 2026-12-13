@@ -31,6 +31,7 @@ import {
 } from '@/lib/gastos'
 import { EXPENSE_KINDS, MOVEMENT_CATEGORIES } from '@/lib/types'
 import type { ExpenseKind, MoneyMovement, MovementCategory } from '@/lib/types'
+import { seccionVisible } from '@/lib/nav'
 
 const round = (n: number, decimals: number) => {
   const factor = 10 ** decimals
@@ -731,7 +732,7 @@ export function MovementDialog({
                   {/* A quién se le paga y qué factura salda. Es lo que hace
                       que la factura del proveedor se cancele sola: el estado
                       sale de los pagos imputados, no de una columna. */}
-                  {proveedoresReady ? (
+                  {proveedoresReady && seccionVisible('/proveedores') ? (
                     <>
                       <Field>
                         <FieldLabel htmlFor="mov-proveedor">

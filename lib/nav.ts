@@ -20,6 +20,12 @@ export interface NavItem {
   label: string
   href: string
   icon: LucideIcon
+  /**
+   * Fuera del menú y de los resúmenes porque hoy no se usa. La página y los
+   * datos siguen ahí (se entra por la URL): volver a mostrarla es borrar
+   * esta marca.
+   */
+  oculto?: boolean
 }
 
 export const navItems: NavItem[] = [
@@ -37,17 +43,22 @@ export const navItems: NavItem[] = [
   { label: 'Cobros', href: '/cobros', icon: Wallet },
   // Va entre Cobros y Caja: es la herramienta comercial, y lo que sale de
   // acá es lo que despues aparece en Cobros si el cliente acepta.
-  { label: 'Propuestas', href: '/propuestas', icon: FileText },
+  { label: 'Propuestas', href: '/propuestas', icon: FileText, oculto: true },
   { label: 'Caja', href: '/caja', icon: Landmark },
   { label: 'Gastos', href: '/gastos', icon: Receipt },
   // Espejo de Clientes, del lado de lo que sale. Los pagos no viven acá:
   // son movimientos de Caja, para que el saldo de cada cuenta siga
   // saliendo de un solo lugar.
-  { label: 'Proveedores', href: '/proveedores', icon: Truck },
+  { label: 'Proveedores', href: '/proveedores', icon: Truck, oculto: true },
   { label: 'Mantenimientos', href: '/mantenimientos', icon: Wrench },
-  { label: 'Tickets', href: '/tickets', icon: Ticket },
+  { label: 'Tickets', href: '/tickets', icon: Ticket, oculto: true },
   // Visitas de digitalamenities.com.ar (paso 29).
   { label: 'Web', href: '/web', icon: Globe },
-  { label: 'Notas e ideas', href: '/notas', icon: StickyNote },
+  { label: 'Notas e ideas', href: '/notas', icon: StickyNote, oculto: true },
   { label: 'Alertas', href: '/alertas', icon: Bell },
 ]
+
+/** Si la sección de `href` se muestra (ver `NavItem.oculto`). */
+export function seccionVisible(href: string): boolean {
+  return !navItems.find((i) => i.href === href)?.oculto
+}

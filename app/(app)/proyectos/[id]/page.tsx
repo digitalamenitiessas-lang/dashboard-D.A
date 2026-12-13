@@ -69,8 +69,11 @@ import {
 import { formatMoneyByCurrency, isEmptyMoney } from '@/lib/money'
 import { PROJECT_STATUSES } from '@/lib/types'
 import type { Payment, ProjectStatus, Ticket } from '@/lib/types'
+import { seccionVisible } from '@/lib/nav'
 
 export default function ProjectDetailPage() {
+  const verTickets = seccionVisible('/tickets')
+  const verNotas = seccionVisible('/notas')
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const {
@@ -329,12 +332,14 @@ export default function ProjectDetailPage() {
           <TabsTrigger value="mantenimiento" className="flex-none">
             Mantenimiento
           </TabsTrigger>
-          <TabsTrigger value="tickets" className="flex-none">
-            <TicketIcon data-icon="inline-start" />
-            Tickets{openTickets.length ? ` (${openTickets.length})` : ''}
-          </TabsTrigger>
+          {verTickets && (
+            <TabsTrigger value="tickets" className="flex-none">
+              <TicketIcon data-icon="inline-start" />
+              Tickets{openTickets.length ? ` (${openTickets.length})` : ''}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="actividad" className="flex-none">
-            Notas
+            {verNotas ? 'Notas' : 'Actividad'}
           </TabsTrigger>
         </TabsList>
 
@@ -780,6 +785,7 @@ export default function ProjectDetailPage() {
         </TabsContent>
 
         {/* NOTAS Y ACTIVIDAD */}
+        {verTickets && (
         <TabsContent value="tickets" className="mt-4">
           <DetailCard
             title="Reclamos y pedidos"
@@ -858,9 +864,14 @@ export default function ProjectDetailPage() {
             )}
           </DetailCard>
         </TabsContent>
+        )}
 
         <TabsContent value="actividad" className="mt-4">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div
+            className={
+              verNotas ? 'grid grid-cols-1 gap-4 lg:grid-cols-2' : 'grid grid-cols-1 gap-4'
+            }
+          >
             <DetailCard title="Historial de actividad" icon={Activity}>
               {projectActivity.length === 0 ? (
                 <p className="py-2 text-sm text-muted-foreground">
@@ -885,6 +896,7 @@ export default function ProjectDetailPage() {
               )}
             </DetailCard>
 
+            {verNotas && (
             <DetailCard
               title="Notas relacionadas"
               icon={StickyNote}
@@ -919,6 +931,7 @@ export default function ProjectDetailPage() {
                 </ul>
               )}
             </DetailCard>
+            )}
           </div>
         </TabsContent>
       </Tabs>

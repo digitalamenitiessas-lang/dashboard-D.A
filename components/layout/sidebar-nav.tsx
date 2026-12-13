@@ -15,7 +15,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <nav className="flex flex-col gap-1">
-      {navItems.map((item) => {
+      {navItems.filter((item) => !item.oculto).map((item) => {
         const active = isActive(pathname, item.href)
         const Icon = item.icon
         return (

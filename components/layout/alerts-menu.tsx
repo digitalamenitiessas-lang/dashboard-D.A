@@ -11,6 +11,7 @@ import {
 import { useStore } from '@/lib/store'
 import { buildAlerts, type AlertLevel } from '@/lib/derive'
 import { asuntosSilenciados } from '@/lib/avisos'
+import { seccionVisible } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 const dot: Record<AlertLevel, string> = {
@@ -35,14 +36,16 @@ export function AlertsMenu() {
   // globito rojo sigue ahí todos los días — que es la misma molestia con otra
   // cara.
   const callados = asuntosSilenciados(avisos)
+  // Las secciones ocultas (lib/nav.ts) no generan alertas: llevarían a una
+  // página que no está en el menú.
   const alerts = buildAlerts({
     projects,
-    notes,
+    notes: seccionVisible('/notas') ? notes : [],
     tasks,
     maintenanceCharges,
     facturas,
     payments,
-    tickets,
+    tickets: seccionVisible('/tickets') ? tickets : [],
     seguimientos,
   }).filter((a) => !callados.has(a.id))
   const criticalCount = alerts.filter((a) => a.level === 'critical').length

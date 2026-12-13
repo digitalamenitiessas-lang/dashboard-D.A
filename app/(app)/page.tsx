@@ -50,6 +50,7 @@ import {
   type MoneyByCurrency,
 } from '@/lib/money'
 import { ACTIVE_STATUSES } from '@/lib/status'
+import { seccionVisible } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 const alertDot: Record<AlertLevel, string> = {
@@ -182,6 +183,8 @@ export default function DashboardPage() {
 
   // Los abiertos ya vienen ordenados por grado desde el store: los cinco
   // primeros son, literalmente, lo más urgente que hay sin resolver.
+  const verTickets = seccionVisible('/tickets')
+  const verNotas = seccionVisible('/notas')
   const openTickets = tickets.filter(isTicketOpen)
   const ticketsByGrade = openTicketsByGrade(tickets)
   const topTickets = openTickets.slice(0, 5)
@@ -261,7 +264,12 @@ export default function DashboardPage() {
       </div>
 
       {/* La operación: qué necesita atención. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-3',
+          verTickets ? 'lg:grid-cols-4' : 'lg:grid-cols-3',
+        )}
+      >
         <StatCard
           label="Proyectos en curso"
           value={active}
@@ -289,6 +297,7 @@ export default function DashboardPage() {
           icon={Wrench}
           accent={planesConDeuda > 0 ? 'red' : 'neutral'}
         />
+        {verTickets && (
         <StatCard
           label="Tickets abiertos"
           value={ticketsReady ? openTickets.length : '—'}
@@ -300,6 +309,7 @@ export default function DashboardPage() {
           icon={TicketIcon}
           accent={ticketsByGrade[3] > 0 ? 'red' : 'neutral'}
         />
+        )}
         <StatCard
           label="Desarrollos por cobrar"
           value={dinero(desarrolloPendiente)}
@@ -446,6 +456,7 @@ export default function DashboardPage() {
         </SectionCard>
 
         {/* Open tickets */}
+        {verTickets && (
         <SectionCard title="Tickets para resolver" icon={TicketIcon} href="/tickets">
           {/* Sin la migración corrida `tickets` llega vacío, y un «no hay
               nada pendiente» sería una mentira tranquilizadora: lo que pasa
@@ -495,8 +506,10 @@ export default function DashboardPage() {
             </>
           )}
         </SectionCard>
+        )}
 
         {/* Recent notes */}
+        {verNotas && (
         <SectionCard title="Últimas notas" icon={Lightbulb} href="/notas">
           <ul className="flex flex-col gap-3">
             {recentNotes.map((n) => (
@@ -510,6 +523,7 @@ export default function DashboardPage() {
             ))}
           </ul>
         </SectionCard>
+        )}
       </div>
 
       {/* Activity feed */}
