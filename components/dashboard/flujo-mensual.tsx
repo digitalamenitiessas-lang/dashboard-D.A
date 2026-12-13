@@ -14,9 +14,10 @@
  * renglón de cada plan aclara la frecuencia real: si dijera sólo «USD 100» daría
  * a entender que ese cliente paga todos los meses, y no paga.
  *
- * Y nunca se suman monedas distintas, como en todo el resto: si hay ingresos en
- * dólares y gastos en pesos, el neto sale por moneda. No se convierte con la
- * cotización a propósito — mezclar deja un número que parece exacto y no lo es.
+ * TODO EN PESOS (lib/monedas.ts): un plan pactado en dólares se pasa a pesos
+ * al dólar BNA venta de hoy, que es a lo que lo paga el cliente. El renglón
+ * del plan muestra además los dólares pactados, y abajo se aclara a cuánto se
+ * tomó el dólar, así la conversión nunca queda escondida.
  */
 
 import { Repeat } from 'lucide-react'
@@ -25,19 +26,16 @@ import { SectionCard } from '@/components/dashboard/section-card'
 import { useStore } from '@/lib/store'
 import { frequencyMonths, monthlyMaintenanceValue } from '@/lib/derive'
 import { committedMonthly } from '@/lib/gastos'
-import { formatMoneyWithCode } from '@/lib/format'
-import {
-  formatMoneyByCurrency,
-  isEmptyMoney,
-  subtractMoney,
-  sumByCurrency,
-} from '@/lib/money'
+import { formatMoney, formatMoneyWithCode } from '@/lib/format'
+import { subtractMoney, sumByCurrency } from '@/lib/money'
+import { usePesos } from '@/lib/use-pesos'
 
 /** Cuántos planes se listan antes de resumir el resto en un renglón. */
 const TOPE = 5
 
 export function FlujoMensual() {
   const { projects, fixedExpenses, gastosReady } = useStore()
+  const { dolar, dinero } = usePesos()
 
   const planes = projects
     .map((p) => ({ project: p, mensual: monthlyMaintenanceValue(p) }))
@@ -67,14 +65,14 @@ export function FlujoMensual() {
         <Cifra
           etiqueta="Entra"
           hint="Mantenimientos activos"
-          valor={isEmptyMoney(entra) ? '—' : formatMoneyByCurrency(entra, { siempreConCodigo: true })}
+          valor={dinero(entra)}
           tono="text-neon-green"
         />
         {sale ? (
           <Cifra
             etiqueta="Sale"
             hint="Gastos fijos comprometidos"
-            valor={isEmptyMoney(sale) ? '—' : formatMoneyByCurrency(sale, { siempreConCodigo: true })}
+            valor={dinero(sale)}
             tono="text-red-300"
           />
         ) : null}
@@ -82,7 +80,7 @@ export function FlujoMensual() {
           <Cifra
             etiqueta="Neto"
             hint="Por mes, antes de proyectos"
-            valor={isEmptyMoney(neto) ? '—' : formatMoneyByCurrency(neto, { siempreConCodigo: true })}
+            valor={dinero(neto)}
             tono=""
           />
         ) : null}
@@ -107,14 +105,15 @@ export function FlujoMensual() {
                   {/* Sin esto, un plan anual se lee como que cobra todos los
                       meses. El número grande es el prorrateado; el chico, lo
                       que el cliente paga de verdad y cada cuánto. */}
-                  {!esMensual ? (
+                  {!esMensual || m.currency !== 'ARS' ? (
                     <p className="truncate text-xs text-muted-foreground">
-                      {m.frequency} · {formatMoneyWithCode(m.amount, m.currency)}
+                      {esMensual ? 'Pactado en' : m.frequency} ·{' '}
+                      {formatMoneyWithCode(m.amount, m.currency)}
                     </p>
                   ) : null}
                 </div>
                 <span className="shrink-0 text-sm font-medium tabular-nums">
-                  {formatMoneyWithCode(mensual, m.currency)}
+                  {dinero({ [m.currency]: mensual })}
                 </span>
               </li>
             )
@@ -127,6 +126,16 @@ export function FlujoMensual() {
           ) : null}
         </ul>
       )}
+
+      {/* La aclaración, sólo si hay algo en dólares que convertir. */}
+      {planes.some((x) => x.project.maintenance.currency === 'USD') ||
+      (sale?.USD ?? 0) !== 0 ? (
+        <p className="mt-3 text-xs text-muted-foreground">
+          {dolar
+            ? `Lo pactado en dólares está pasado a pesos al dólar BNA venta de hoy: ${formatMoney(dolar, 'ARS')}.`
+            : 'No hay cotización del dólar cargada: lo pactado en dólares se muestra aparte.'}
+        </p>
+      ) : null}
     </SectionCard>
   )
 }
