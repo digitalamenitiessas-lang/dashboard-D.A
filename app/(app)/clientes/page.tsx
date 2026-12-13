@@ -29,6 +29,7 @@ import { useStore } from '@/lib/store'
 import { enriquecerClientes, proyectosSinCliente } from '@/lib/clientes'
 import { formatMoneyByCurrency, isEmptyMoney, mergeMoney } from '@/lib/money'
 import { formatearTelefono } from '@/lib/telefono'
+import { usePesos } from '@/lib/use-pesos'
 
 /**
  * Clientes, con su propia sección.
@@ -43,6 +44,7 @@ import { formatearTelefono } from '@/lib/telefono'
  * para que no puedan mostrar cosas distintas del mismo cliente.
  */
 export default function ClientesPage() {
+  const { dinero, enDolares } = usePesos()
   const { clients, projects, payments, maintenanceCharges, facturas } =
     useStore()
   const [query, setQuery] = React.useState('')
@@ -98,15 +100,16 @@ export default function ClientesPage() {
         />
         <StatCard
           label="Pendiente de cobro"
-          value={formatMoneyByCurrency(totalPendiente)}
+          value={dinero(totalPendiente)}
+          hint={enDolares(totalPendiente).replace(/^ · i/, 'I') || undefined}
           accent={isEmptyMoney(totalPendiente) ? 'neutral' : 'red'}
         />
         <StatCard
           label="Cobrado"
-          value={formatMoneyByCurrency(totalCobrado)}
+          value={dinero(totalCobrado)}
           icon={Wallet}
           accent="green"
-          hint="Cobros y mantenimientos"
+          hint={`Cobros y mantenimientos${enDolares(totalCobrado)}`}
         />
         <StatCard
           label="Con mantenimiento"

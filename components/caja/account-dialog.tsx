@@ -21,6 +21,7 @@ import { accountBalances } from '@/lib/caja'
 import { formatMoney } from '@/lib/format'
 import { ACCOUNT_KINDS } from '@/lib/types'
 import type { Account, AccountKind, Currency } from '@/lib/types'
+import { MONEDA_DE_LA_PLATA } from '@/lib/monedas'
 
 export function AccountDialog({
   account,
@@ -163,7 +164,12 @@ export function AccountDialog({
                       id="acc-currency"
                       value={currency}
                       onValueChange={(v) => setCurrency(v as Currency)}
-                      options={toOptions(['USD', 'ARS', 'EUR'] as const)}
+                      options={toOptions(
+                        // Cuentas nuevas, sólo en pesos (lib/monedas.ts).
+                        account && account.currency !== MONEDA_DE_LA_PLATA
+                          ? [account.currency, MONEDA_DE_LA_PLATA]
+                          : [MONEDA_DE_LA_PLATA],
+                      )}
                     />
                   )}
                 </Field>

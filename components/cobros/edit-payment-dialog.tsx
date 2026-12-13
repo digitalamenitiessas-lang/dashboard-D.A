@@ -28,6 +28,7 @@ import {
   saldoFactura,
 } from '@/lib/facturas'
 import type { Currency, Payment, PaymentMethod } from '@/lib/types'
+import { MONEDA_DE_LA_PLATA, nombreMoneda } from '@/lib/monedas'
 
 const methods: PaymentMethod[] = [
   'Transferencia',
@@ -184,24 +185,37 @@ export function EditPaymentDialog({
                   onChange={(e) => setConcept(e.target.value)}
                 />
               </Field>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {/* La plata es siempre en pesos (lib/monedas.ts). Sólo un cobro
+                  viejo que entró en otra moneda muestra el selector, y sólo
+                  para dejarlo como está o pasarlo a pesos. */}
+              <div
+                className={
+                  payment.currency === MONEDA_DE_LA_PLATA
+                    ? 'grid grid-cols-1 gap-4'
+                    : 'grid grid-cols-1 gap-4 sm:grid-cols-2'
+                }
+              >
                 <Field>
-                  <FieldLabel htmlFor="epay-amount">Monto</FieldLabel>
+                  <FieldLabel htmlFor="epay-amount">
+                    Monto que entró ({nombreMoneda(currency)})
+                  </FieldLabel>
                   <MoneyInput
                     id="epay-amount"
                     value={amount}
                     onValueChange={setAmount}
                   />
                 </Field>
-                <Field>
-                  <FieldLabel htmlFor="epay-currency">Moneda</FieldLabel>
-                  <SimpleSelect
-                    id="epay-currency"
-                    value={currency}
-                    onValueChange={(v) => setCurrency(v as Currency)}
-                    options={toOptions(['USD', 'ARS', 'EUR'] as const)}
-                  />
-                </Field>
+                {payment.currency !== MONEDA_DE_LA_PLATA ? (
+                  <Field>
+                    <FieldLabel htmlFor="epay-currency">Moneda</FieldLabel>
+                    <SimpleSelect
+                      id="epay-currency"
+                      value={currency}
+                      onValueChange={(v) => setCurrency(v as Currency)}
+                      options={toOptions([payment.currency, MONEDA_DE_LA_PLATA])}
+                    />
+                  </Field>
+                ) : null}
               </div>
 
               {facturasReady && project ? (
@@ -255,7 +269,7 @@ export function EditPaymentDialog({
                   </p>
                   <Field>
                     <FieldLabel htmlFor="epay-applied">
-                      Equivale a ({monedaContra})
+                      Salda ({monedaContra})
                     </FieldLabel>
                     <MoneyInput
                       id="epay-applied"

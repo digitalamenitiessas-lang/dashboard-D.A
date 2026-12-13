@@ -45,11 +45,11 @@ import { esPagoDeMantenimiento, projectFinance } from '@/lib/derive'
 import { formatDate, formatMoney, formatMoneyWithCode } from '@/lib/format'
 import {
   collectionRatio,
-  formatMoneyByCurrency,
   mergeMoney,
   sumByCurrency,
 } from '@/lib/money'
 import type { Currency, Payment, PaymentMethod } from '@/lib/types'
+import { usePesos } from '@/lib/use-pesos'
 
 /**
  * Payments and collected maintenance fees share this screen, so both flow
@@ -79,6 +79,7 @@ interface CobroRow {
 const currentMonth = () => new Date().toISOString().slice(0, 7)
 
 export default function CobrosPage() {
+  const { dinero, enDolares } = usePesos()
   const { projects, payments, maintenanceCharges, facturas } = useStore()
   const [cobrarOpen, setCobrarOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
@@ -207,35 +208,36 @@ export default function CobrosPage() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Total cotizado"
-          value={formatMoneyByCurrency(totalQuoted)}
-          hint={`${projects.length} proyectos`}
+          value={dinero(totalQuoted)}
+          hint={`${projects.length} proyectos${enDolares(totalQuoted)}`}
           icon={CircleDollarSign}
           accent="blue"
         />
         <StatCard
           label="Total cobrado"
-          value={formatMoneyByCurrency(totalCollected)}
+          value={dinero(totalCollected)}
           hint={
-            cobrosRecurrentes === 0
+            (cobrosRecurrentes === 0
               ? collectedPct !== null
                 ? `${collectedPct}% del total`
                 : 'Cobros de proyectos'
-              : `Incluye ${cobrosRecurrentes} cobro(s) de mantenimiento`
+              : `Incluye ${cobrosRecurrentes} cobro(s) de mantenimiento`) +
+            enDolares(totalCollected)
           }
           icon={Wallet}
           accent="green"
         />
         <StatCard
           label="Saldo pendiente"
-          value={formatMoneyByCurrency(pending)}
-          hint="Por cobrar de lo cotizado"
+          value={dinero(pending)}
+          hint={`Por cobrar de lo cotizado${enDolares(pending)}`}
           icon={Clock}
           accent="violet"
         />
         <StatCard
           label="Cobrado este mes"
-          value={formatMoneyByCurrency(thisMonth)}
-          hint="Pagos y mantenimientos"
+          value={dinero(thisMonth)}
+          hint={`Pagos y mantenimientos${enDolares(thisMonth)}`}
           icon={CalendarDays}
           accent="neutral"
         />

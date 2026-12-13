@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { SimpleSelect, toOptions } from '@/components/shared/simple-select'
+import { SimpleSelect } from '@/components/shared/simple-select'
 import { MoneyInput } from '@/components/shared/money-input'
 import { AccountSelect } from '@/components/caja/account-select'
 import { useStore } from '@/lib/store'
@@ -25,6 +25,7 @@ import {
   type MesDeMantenimiento,
 } from '@/lib/derive'
 import { sugerenciaParaCobro, useCotizacion } from '@/lib/cotizacion'
+import { MONEDA_DE_LA_PLATA, nombreMoneda } from '@/lib/monedas'
 import { formatDate, formatMoney, todayIso } from '@/lib/format'
 import type {
   Currency,
@@ -158,17 +159,12 @@ export function CobrarMantenimientoDialog({
 
   // ---- Cuánto entró ----------------------------------------------------
   const [fecha, setFecha] = React.useState(todayIso())
-  const [monedaElegida, setMonedaElegida] = React.useState<Currency | null>(null)
-  const currency: Currency =
-    existente?.moneda ?? monedaElegida ?? mes?.moneda ?? 'ARS'
-  const [importeTxt, setImporteTxt] = React.useState<string | null>(null)
-  const importe =
-    existente !== null
-      ? String(existente.importe)
-      : (importeTxt ?? (mes && currency === mes.moneda ? String(mes.saldo) : ''))
+  // La plata entra siempre en pesos (lib/monedas.ts). Un cobro viejo que
+  // entró en dólares conserva su moneda: es lo que pasó.
+  const currency: Currency = existente?.moneda ?? MONEDA_DE_LA_PLATA
 
-  // Cuánto salda del mes, cuando entró en otra moneda que la factura. Lo
-  // normal es que pague el mes entero, así que se propone eso.
+  // Cuánto salda del mes, cuando el acuerdo está en otra moneda (dólares).
+  // Lo normal es que pague el mes entero, así que se propone eso.
   const otraMoneda = !!mes && currency !== mes.moneda
   const [saldaTxt, setSaldaTxt] = React.useState<string | null>(null)
   const salda = saldaTxt ?? (mes ? String(mes.saldo) : '')
@@ -176,6 +172,21 @@ export function CobrarMantenimientoDialog({
   const cotizacion = useCotizacion()
   const sugerencia =
     otraMoneda && mes ? sugerenciaParaCobro(mes.moneda, currency, cotizacion) : null
+
+  // El importe se propone: el saldo del mes, y si el mes está en dólares,
+  // ese saldo al dólar del día.
+  const [importeTxt, setImporteTxt] = React.useState<string | null>(null)
+  const importe =
+    existente !== null
+      ? String(existente.importe)
+      : (importeTxt ??
+        (!mes
+          ? ''
+          : !otraMoneda
+            ? String(mes.saldo)
+            : sugerencia
+              ? String(Math.round(mes.saldo * sugerencia.valor))
+              : ''))
   const implicita =
     otraMoneda && Number(importe) > 0 && Number(salda) > 0
       ? Number(importe) / Number(salda)
@@ -192,16 +203,9 @@ export function CobrarMantenimientoDialog({
     setImporteTxt(null)
     setSaldaTxt(null)
   }
-  function elegirMoneda(v: Currency) {
-    setMonedaElegida(v)
-    setImporteTxt(null)
-    setSaldaTxt(null)
-    setAccountId('')
-  }
   function elegirProyecto(v: string) {
     setProjectIdElegido(v)
     setPeriodoElegido('')
-    setMonedaElegida(null)
     setImporteTxt(null)
     setSaldaTxt(null)
     setAccountId('')
@@ -327,26 +331,17 @@ export function CobrarMantenimientoDialog({
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="cmm-moneda">Pagó en</FieldLabel>
-                  <SimpleSelect
-                    id="cmm-moneda"
-                    value={currency}
-                    onValueChange={(v) => elegirMoneda(v as Currency)}
-                    options={toOptions(['ARS', 'USD', 'EUR'] as const)}
+                  <FieldLabel htmlFor="cmm-importe">
+                    Entraron ({nombreMoneda(currency)})
+                  </FieldLabel>
+                  <MoneyInput
+                    id="cmm-importe"
+                    value={importe}
+                    onValueChange={setImporteTxt}
+                    placeholder="0"
                   />
                 </Field>
               </div>
-              <Field>
-                <FieldLabel htmlFor="cmm-importe">
-                  Importe que entró ({currency})
-                </FieldLabel>
-                <MoneyInput
-                  id="cmm-importe"
-                  value={importe}
-                  onValueChange={setImporteTxt}
-                  placeholder="0"
-                />
-              </Field>
             </>
           ) : null}
 
@@ -364,12 +359,15 @@ export function CobrarMantenimientoDialog({
                 />
               </Field>
               <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
-                El mes es de {formatMoney(mes.saldo, mes.moneda)} y entró en{' '}
-                {currency}. Si pagó el mes completo, dejalo así.
+                El mes está pactado en {formatMoney(mes.saldo, mes.moneda)}.
+                {sugerencia
+                  ? ` Al dólar ${sugerencia.etiqueta} son ${formatMoney(Math.round(mes.saldo * sugerencia.valor), currency)}.`
+                  : ' No hay cotización cargada: completá cuántos pesos entraron.'}{' '}
+                Si lo pagó a otro valor, cambiá lo que entró; si pagó una parte,
+                cambiá cuánto salda.
                 {implicita
-                  ? ` Lo tomaste a ${dec(implicita)} ${currency} por ${mes.moneda}.`
+                  ? ` Queda tomado a ${dec(implicita)} ${currency} por ${mes.moneda}.`
                   : ''}
-                {sugerencia ? ` ${sugerencia.etiqueta}.` : ''}
               </p>
             </div>
           ) : null}

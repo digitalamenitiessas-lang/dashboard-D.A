@@ -66,6 +66,7 @@ import {
   sumByCurrency,
 } from '@/lib/money'
 import { cn } from '@/lib/utils'
+import { usePesos } from '@/lib/use-pesos'
 import type {
   Currency,
   MaintenanceCharge,
@@ -94,6 +95,7 @@ interface CobroDelPlan {
 }
 
 export default function MantenimientosPage() {
+  const { dinero, enDolares } = usePesos()
   const { projects, clients, maintenanceCharges, facturas, payments } =
     useStore()
   const [activateTarget, setActivateTarget] = React.useState<Project | null>(null)
@@ -224,8 +226,8 @@ export default function MantenimientosPage() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Ingreso mensual recurrente"
-          value={formatMoneyByCurrency(mrr)}
-          hint="Normalizado a valor mensual"
+          value={dinero(mrr)}
+          hint={`Normalizado a valor mensual${enDolares(mrr)}`}
           icon={Repeat}
           accent="green"
         />
@@ -247,7 +249,7 @@ export default function MantenimientosPage() {
           hint={
             isEmptyMoney(overdueTotal)
               ? 'Sin cobros atrasados'
-              : `${formatMoneyByCurrency(overdueTotal)} sin cobrar`
+              : `${dinero(overdueTotal)} sin cobrar${enDolares(overdueTotal)}`
           }
           icon={TriangleAlert}
           accent={overdueCount ? 'red' : 'neutral'}

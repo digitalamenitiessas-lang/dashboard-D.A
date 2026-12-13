@@ -43,14 +43,14 @@ import {
 } from '@/lib/format'
 import {
   formatMoneyByCurrency,
-  isEmptyMoney,
   mergeMoney,
   subtractMoney,
   sumByCurrency,
-  type MoneyByCurrency,
 } from '@/lib/money'
 import { ACTIVE_STATUSES } from '@/lib/status'
 import { seccionVisible } from '@/lib/nav'
+import { aPesos } from '@/lib/monedas'
+import { usePesos } from '@/lib/use-pesos'
 import { cn } from '@/lib/utils'
 
 const alertDot: Record<AlertLevel, string> = {
@@ -59,9 +59,6 @@ const alertDot: Record<AlertLevel, string> = {
   info: 'bg-neon-blue',
 }
 
-/** Un monto por moneda, o «—» si no hay nada. */
-const dinero = (m: MoneyByCurrency) =>
-  isEmptyMoney(m) ? '—' : formatMoneyByCurrency(m)
 
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
@@ -95,6 +92,9 @@ export default function DashboardPage() {
     avisos,
   } = useStore()
 
+  // Un solo número en pesos, al dólar de hoy (lib/monedas.ts).
+  const { dolar, dinero, enDolares } = usePesos()
+
   const finances = projects.map((p) =>
     projectFinance(p, payments, maintenanceCharges, facturas),
   )
@@ -127,7 +127,7 @@ export default function DashboardPage() {
     expenseEntries({ movements, accounts }, mes),
   )
   const resultadoMes = subtractMoney(cobradoMes, gastadoMes)
-  const resultadoNegativo = Object.values(resultadoMes).some((v) => v < 0)
+  const resultadoNegativo = aPesos(resultadoMes, dolar).pesos < 0
 
   // Lo que los clientes deben de verdad: facturas ya emitidas sin cancelar.
   // Las de meses que todavía no llegaron no cuentan.
@@ -245,11 +245,12 @@ export default function DashboardPage() {
           label="Por cobrar"
           value={dinero(porCobrar)}
           hint={
-            vencidas.length === 0
+            (vencidas.length === 0
               ? abiertas.length === 0
                 ? 'Ninguna factura abierta'
                 : `${abiertas.length} factura(s) abiertas, ninguna vencida`
-              : `${vencidas.length} vencida(s): ${dinero(totalVencido)}`
+              : `${vencidas.length} vencida(s): ${dinero(totalVencido)}`) +
+            enDolares(porCobrar)
           }
           icon={Clock}
           accent={vencidas.length > 0 ? 'red' : 'violet'}
@@ -313,7 +314,7 @@ export default function DashboardPage() {
         <StatCard
           label="Desarrollos por cobrar"
           value={dinero(desarrolloPendiente)}
-          hint="De lo cotizado, facturado o no"
+          hint={`De lo cotizado, facturado o no${enDolares(desarrolloPendiente)}`}
           icon={CircleDollarSign}
           accent="neutral"
         />

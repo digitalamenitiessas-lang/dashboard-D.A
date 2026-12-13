@@ -33,8 +33,8 @@ import {
   saldoFactura,
 } from '@/lib/facturas'
 import type { Currency, PaymentMethod } from '@/lib/types'
+import { MONEDA_DE_LA_PLATA, nombreMoneda } from '@/lib/monedas'
 
-const currencies: Currency[] = ['USD', 'ARS', 'EUR']
 const methods: PaymentMethod[] = [
   'Transferencia',
   'Efectivo',
@@ -64,7 +64,9 @@ export function AddPaymentDialog({
   const [projectId, setProjectId] = React.useState(defaultProjectId ?? '')
   const [concept, setConcept] = React.useState('')
   const [amount, setAmount] = React.useState('')
-  const [currency, setCurrency] = React.useState<Currency>('USD')
+  // La plata entra siempre en pesos (lib/monedas.ts). Si lo que salda está
+  // pactado en dólares, el recuadro de abajo dice cuántos dólares salda.
+  const currency: Currency = MONEDA_DE_LA_PLATA
   /**
    * Cuánto de lo cotizado salda este cobro, en la moneda del PROYECTO.
    * Sólo aparece cuando el cobro viene en otra moneda — el caso real de la
@@ -84,18 +86,6 @@ export function AddPaymentDialog({
   React.useEffect(() => {
     if (open && defaultProjectId) setProjectId(defaultProjectId)
   }, [open, defaultProjectId])
-
-  /**
-   * La moneda arranca en la del PROYECTO, no en 'USD' fijo.
-   *
-   * Con el default en dólares, cargar un cobro en un proyecto en pesos dejaba
-   * un cobro en USD sobre un proyecto en ARS: la deuda no bajaba, el saldo de
-   * la cuenta quedaba mal, y el error se cargaba solo sin que nadie tocara
-   * nada. Es el caso que el bug producía por descuido, no por decisión.
-   */
-  React.useEffect(() => {
-    if (project) setCurrency(project.currency)
-  }, [project])
 
   const facturaElegida = facturas.find((f) => f.id === facturaId) ?? null
 
@@ -305,25 +295,17 @@ export function AddPaymentDialog({
               placeholder="Ej: Anticipo 50%"
             />
           </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="pay-amount">Monto</FieldLabel>
-              <MoneyInput
-                id="pay-amount"
-                value={amount}
-                onValueChange={cambiarImporte}
-                placeholder="0"
-              />
-            </Field>
-            <Field>
-              <FieldLabel>Moneda</FieldLabel>
-              <SimpleSelect
-                value={currency}
-                onValueChange={(v) => setCurrency(v as Currency)}
-                options={currencies.map((c) => ({ value: c, label: c }))}
-              />
-            </Field>
-          </div>
+          <Field>
+            <FieldLabel htmlFor="pay-amount">
+              Monto que entró ({nombreMoneda(currency)})
+            </FieldLabel>
+            <MoneyInput
+              id="pay-amount"
+              value={amount}
+              onValueChange={cambiarImporte}
+              placeholder="0"
+            />
+          </Field>
 
           {/* Imputar el cobro a una factura. Es lo que hace que el estado de
               la factura se mueva solo: Pendiente → Parcial → Cancelada sale de
@@ -377,22 +359,19 @@ export function AddPaymentDialog({
           {monedaContra && project ? (
             <div className="flex flex-col gap-3 rounded-xl border border-neon-blue/25 bg-neon-blue/[0.06] p-3">
               <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
-                {facturaElegida ? 'La factura' : 'El proyecto'} está en{' '}
+                {facturaElegida ? 'La factura' : 'El proyecto'} está pactado en{' '}
                 <span className="font-medium text-foreground">
-                  {monedaContra}
-                </span>{' '}
-                y este pago entra en{' '}
-                <span className="font-medium text-foreground">{currency}</span>
-                : para descontarlo de la deuda hace falta saber a cuánto
-                equivale.{' '}
+                  {nombreMoneda(monedaContra)}
+                </span>
+                : este pago salda lo que valga al cambio del día.{' '}
                 {sugerencia
-                  ? 'Ya está cargada la cotización del BNA; cambiala si la tomaste a otro valor.'
-                  : 'Completá la cotización o el equivalente y el otro se calcula solo.'}
+                  ? 'Ya está cargado el dólar del BNA; cambialo si lo tomaron a otro valor.'
+                  : 'Completá el dólar del día o cuánto salda, y el otro se calcula solo.'}
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="pay-rate">
-                    Cotización ({currency} por {monedaContra})
+                    Dólar del día ({currency} por {monedaContra})
                   </FieldLabel>
                   <MoneyInput
                     id="pay-rate"
@@ -408,7 +387,7 @@ export function AddPaymentDialog({
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="pay-applied">
-                    Equivale a ({monedaContra})
+                    Salda ({monedaContra})
                   </FieldLabel>
                   <MoneyInput
                     id="pay-applied"
