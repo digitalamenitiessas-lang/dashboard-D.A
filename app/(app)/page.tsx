@@ -21,10 +21,13 @@ import { SectionCard } from '@/components/dashboard/section-card'
 import { FlujoMensual } from '@/components/dashboard/flujo-mensual'
 import { Progress } from '@/components/ui/progress'
 import { useStore } from '@/lib/store'
+import type { Currency } from '@/lib/types'
 import {
   buildAlerts,
+  hasMaintenancePlan,
   isTicketOpen,
   maintenancePeriods,
+  mesesDeMantenimiento,
   openTicketsByGrade,
   projectFinance,
   ticketAge,
@@ -129,18 +132,46 @@ export default function DashboardPage() {
   const resultadoMes = subtractMoney(cobradoMes, gastadoMes)
   const resultadoNegativo = aPesos(resultadoMes, dolar).pesos < 0
 
-  // Lo que los clientes deben de verdad: facturas ya emitidas sin cancelar.
-  // Las de meses que todavía no llegaron no cuentan.
-  const abiertas = facturas.filter(
-    (f) => f.emitidaOn <= hoy && estadoFactura(f, payments) !== 'Cancelada',
-  )
-  const porCobrar = sumByCurrency(
-    abiertas.map((f) => ({ amount: saldoFactura(f, payments), currency: f.moneda })),
-  )
-  const vencidas = abiertas.filter((f) => (f.venceOn ?? f.emitidaOn) < hoy)
-  const totalVencido = sumByCurrency(
-    vencidas.map((f) => ({ amount: saldoFactura(f, payments), currency: f.moneda })),
-  )
+  // Lo que los clientes deben de verdad, desde el día que se lo pide:
+  //  - facturas sueltas o de desarrollo ya emitidas y sin cancelar;
+  //  - cada mes de mantenimiento ya vencido y sin cobrar, TENGA O NO
+  //    factura: la factura del mes recién se crea al cobrarlo, así que
+  //    mirar sólo facturas dejaba afuera a quien todavía no pagó.
+  // Lo de meses que todavía no llegaron no cuenta.
+  interface Pendiente {
+    amount: number
+    currency: Currency
+    vencida: boolean
+  }
+  const pendientes: Pendiente[] = []
+  const conPlan = new Set<string>()
+  for (const p of projects) {
+    if (!hasMaintenancePlan(p.maintenance) || p.maintenance.status !== 'Activo')
+      continue
+    conPlan.add(p.id)
+    for (const m of mesesDeMantenimiento(p, maintenanceCharges, facturas, payments)) {
+      if (m.estado === 'cobrado' || m.emitidaOn > hoy || m.saldo <= 0) continue
+      pendientes.push({
+        amount: m.saldo,
+        currency: m.moneda,
+        vencida: m.estado === 'adeudado',
+      })
+    }
+  }
+  for (const f of facturas) {
+    // Las de un mes de un plan vigente ya entraron arriba, como su mes.
+    if (f.periodo && f.projectId && conPlan.has(f.projectId)) continue
+    if (f.emitidaOn > hoy || estadoFactura(f, payments) === 'Cancelada') continue
+    pendientes.push({
+      amount: saldoFactura(f, payments),
+      currency: f.moneda,
+      vencida: (f.venceOn ?? f.emitidaOn) < hoy,
+    })
+  }
+  const abiertas = pendientes
+  const porCobrar = sumByCurrency(pendientes)
+  const vencidas = pendientes.filter((p) => p.vencida)
+  const totalVencido = sumByCurrency(vencidas)
 
   // Lo que falta cobrar de los desarrollos cotizados, facturado o no.
   const desarrolloPendiente = mergeMoney(
@@ -247,9 +278,9 @@ export default function DashboardPage() {
           hint={
             (vencidas.length === 0
               ? abiertas.length === 0
-                ? 'Ninguna factura abierta'
-                : `${abiertas.length} factura(s) abiertas, ninguna vencida`
-              : `${vencidas.length} vencida(s): ${dinero(totalVencido)}`) +
+                ? 'Nadie debe nada'
+                : `${abiertas.length} pendiente(s), ninguno vencido`
+              : `${vencidas.length} vencido(s): ${dinero(totalVencido)}`) +
             enDolares(porCobrar)
           }
           icon={Clock}
