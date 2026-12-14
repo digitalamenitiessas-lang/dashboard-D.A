@@ -63,12 +63,20 @@ export default function RootLayout({
       <body className="font-sans antialiased">
         {children}
         {/* Arriba a la derecha es justo donde el iPhone dibuja la batería:
-            el offset baja los toasts hasta debajo de la barra de estado. */}
+            el offset baja los toasts hasta debajo de la barra de estado.
+            En pantallas de hasta 600px sonner ignora `offset` y usa
+            `mobileOffset` (16px fijos por defecto), que dejaba el aviso
+            debajo de la isla dinámica: por eso va también acá. */}
         <Toaster
           position="top-right"
           offset={{
             top: 'calc(1rem + env(safe-area-inset-top))',
             right: 'calc(1rem + env(safe-area-inset-right))',
+          }}
+          mobileOffset={{
+            top: 'calc(0.75rem + env(safe-area-inset-top))',
+            left: 'calc(0.75rem + env(safe-area-inset-left))',
+            right: 'calc(0.75rem + env(safe-area-inset-right))',
           }}
         />
         {process.env.NODE_ENV === 'production' && <Analytics />}
