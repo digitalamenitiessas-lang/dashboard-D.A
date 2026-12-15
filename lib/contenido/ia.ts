@@ -15,6 +15,7 @@ import {
   FORMATOS,
   HERRAMIENTAS,
   MOTIVOS_DESCARTE,
+  PLANTILLAS,
   STICKERS,
   TEMAS,
   etiqueta,
@@ -184,6 +185,16 @@ Cómo elegir:
 /* Redactar una pieza                                                  */
 /* ------------------------------------------------------------------ */
 
+const PLANTILLA_VALORES = PLANTILLAS.map((p) => p.value) as [
+  (typeof PLANTILLAS)[number]['value'],
+  ...(typeof PLANTILLAS)[number]['value'][],
+]
+
+/** Cómo elegir y escribir la plantilla de cada pantalla: el sistema la dibuja tal cual. */
+const COMO_PLANTILLAS = `Cada pantalla se dibuja con una plantilla, que elegís en «plantilla». Su «texto» va con estas reglas (la primera línea siempre es el título; entre *asteriscos* va en negrita, usalo en 2 o 3 palabras clave del título, no más; sin emojis, no se ven en la imagen):
+${PLANTILLAS.map((p) => `- ${p.value}: ${p.ayuda}`).join('\n')}
+Variá: no uses la misma plantilla dos veces seguidas salvo «texto». Usá «chat» cuando la escena sea una conversación de WhatsApp creíble (mensajes cortos, como escribe la gente), «dato» solo con un número real (de los casos publicados o de la herramienta, nunca inventado), «lista» para pasos o funciones (de 3 a 5 ítems), «antes_despues» para mostrar el cambio. La primera es «portada» y la última «cierre» (en las historias, la primera puede ser «portada» o «texto», y la última «cierre» o «texto» si lleva sticker).`
+
 export const RedaccionSchema = z.object({
   texto: z.string(),
   pantallas: z.array(
@@ -191,6 +202,7 @@ export const RedaccionSchema = z.object({
       texto: z.string(),
       sticker: z.enum(STICKER_VALORES).nullable(),
       detalle: z.string(),
+      plantilla: z.enum(PLANTILLA_VALORES),
     }),
   ),
   guion: z.string(),
@@ -227,7 +239,7 @@ Tema: ${etiqueta(TEMAS, pieza.tema)}
 Título o gancho: ${pieza.titulo}
 ${pieza.porQue ? `La idea: ${pieza.porQue}\n` : ''}${herramienta ? `Herramienta: ${herramienta.nombre}. ${herramienta.bajada} ${urlHerramienta(herramienta.slug)}\n` : ''}
 ${QUE_ESCRIBIR[pieza.formato]}
-
+${pieza.formato === 'reel' ? '' : `\n${COMO_PLANTILLAS}\n`}
 Lo último que se publicó (no repitas la apertura ni el cierre):
 ${publicadasRecientes.length ? publicadasRecientes.map((p) => `- «${p.titulo}»`).join('\n') : '- Nada todavía.'}${borrador}${indicacion ? `\n\nPedido del equipo: ${indicacion}` : ''}`
 

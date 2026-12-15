@@ -135,11 +135,103 @@ export const CASOS_PUBLICADOS = [
 /* Tipos                                                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Cómo se dibuja cada pantalla (`lib/contenido/placas.tsx`). Todo sale del
+ * mismo `texto`: la primera línea es el título y las demás, el cuerpo, con
+ * convenciones por plantilla que explica `ayuda`. Entre *asteriscos* va en
+ * negrita.
+ */
+export const PLANTILLAS = [
+  {
+    value: 'portada',
+    label: 'Portada',
+    ayuda: 'Línea 1: el gancho (lo importante entre *asteriscos*). Línea 2, opcional: la bajada.',
+  },
+  {
+    value: 'texto',
+    label: 'Texto',
+    ayuda: 'Línea 1: el título. Las demás: el cuerpo, corto.',
+  },
+  {
+    value: 'lista',
+    label: 'Lista',
+    ayuda: 'Línea 1: el título. Después, un ítem por línea; «Título — detalle» si lleva explicación.',
+  },
+  {
+    value: 'chat',
+    label: 'Chat de WhatsApp',
+    ayuda: 'Línea 1: el título. Después, un mensaje por línea: «C: …» lo escribe el cliente y «N: …», el negocio.',
+  },
+  {
+    value: 'dato',
+    label: 'Dato grande',
+    ayuda: 'Línea 1: el número o la palabra grande (ej. «24 días»). Línea 2: qué es. Línea 3, opcional: la explicación.',
+  },
+  {
+    value: 'antes_despues',
+    label: 'Antes y después',
+    ayuda: 'Línea 1: el título. Después, líneas «Antes: …» y «Después: …».',
+  },
+  {
+    value: 'cierre',
+    label: 'Cierre',
+    ayuda: 'Línea 1: la invitación (ej. «¿Te pasa?»). Línea 2, opcional: una frase más. Abajo va el contacto.',
+  },
+] as const
+export type Plantilla = (typeof PLANTILLAS)[number]['value']
+
 export interface Pantalla {
   texto: string
   sticker: Sticker | null
   /** Opciones de la encuesta, la pregunta de la caja, adónde va el link. */
   detalle: string
+  /** null = la que corresponde por su lugar (`plantillaDe`). */
+  plantilla: Plantilla | null
+}
+
+/** La plantilla de una pantalla: la elegida, o portada la primera, cierre la última y texto el resto. */
+export function plantillaDe(p: Pantalla, i: number, total: number): Plantilla {
+  if (p.plantilla) return p.plantilla
+  if (i === 0) return 'portada'
+  if (i === total - 1 && total > 2) return 'cierre'
+  return 'texto'
+}
+
+/** Lo de la pieza que cambia cómo se dibujan sus pantallas. */
+export interface MarcoPlaca {
+  formato: Formato
+  tema: Tema
+  herramienta: string | null
+}
+
+/** La URL que dibuja la pantalla `i` de `total` (`app/api/contenido/placa`). */
+export function urlPlaca(marco: MarcoPlaca, pantalla: Pantalla, i: number, total: number): string {
+  const q = new URLSearchParams({
+    f: marco.formato,
+    t: marco.tema,
+    h: marco.herramienta ?? '',
+    i: String(i),
+    n: String(total),
+    p: JSON.stringify({
+      texto: pantalla.texto,
+      plantilla: pantalla.plantilla,
+      sticker: pantalla.sticker,
+    }),
+  })
+  return `/api/contenido/placa?${q}`
+}
+
+/** Zonas que tapa Instagram en las historias (arriba la barra, abajo la caja de respuesta). */
+export const SEGURO_HISTORIA = { arriba: 230, abajo: 330 }
+/** Lo que la historia deja libre para el sticker, justo arriba de la zona de abajo. */
+export const ESPACIO_STICKER = 360
+
+/** Tamaño de las imágenes que salen de cada formato. El reel no tiene. */
+export const TAMANO: Record<Formato, { ancho: number; alto: number } | null> = {
+  historias: { ancho: 1080, alto: 1920 },
+  carrusel: { ancho: 1080, alto: 1350 },
+  imagen: { ancho: 1080, alto: 1350 },
+  reel: null,
 }
 
 export interface Metricas {
@@ -218,15 +310,19 @@ export const metricasDe = (formato: Formato) =>
 const num = (v: unknown): number | null =>
   v === null || v === undefined || v === '' ? null : Number(v)
 
-function aPantallas(v: unknown): Pantalla[] {
+export function aPantallas(v: unknown): Pantalla[] {
   if (!Array.isArray(v)) return []
   return v.map((p) => {
     const o = (p ?? {}) as Record<string, unknown>
     const sticker = STICKERS.some((s) => s.value === o.sticker) ? (o.sticker as Sticker) : null
+    const plantilla = PLANTILLAS.some((x) => x.value === o.plantilla)
+      ? (o.plantilla as Plantilla)
+      : null
     return {
       texto: typeof o.texto === 'string' ? o.texto : '',
       sticker,
       detalle: typeof o.detalle === 'string' ? o.detalle : '',
+      plantilla,
     }
   })
 }
@@ -446,8 +542,15 @@ export function resumenNumeros(p: Pieza): string {
   return partes.join(' · ')
 }
 
+export const pantallaVacia = (): Pantalla => ({
+  texto: '',
+  sticker: null,
+  detalle: '',
+  plantilla: null,
+})
+
 /** Las pantallas con las que arranca una pieza nueva según su formato. */
 export const pantallasIniciales = (formato: Formato): Pantalla[] =>
   formato === 'historias' || formato === 'carrusel'
-    ? [{ texto: '', sticker: null, detalle: '' }]
+    ? [pantallaVacia()]
     : []

@@ -44,16 +44,22 @@ import {
   STICKERS,
   TEMAS,
   etiqueta,
+  PLANTILLAS,
   metricasDe,
   pantallasIniciales,
+  pantallaVacia,
+  plantillaDe,
   urlHerramienta,
   type Formato,
+  type MarcoPlaca,
   type Metricas,
   type Pantalla,
   type Pieza,
+  type Plantilla,
   type Sticker,
   type Tema,
 } from '@/lib/contenido/datos'
+import { AccionesPlacas, VistaPlaca } from '@/components/contenido/placas'
 
 /** Lo que se edita en la pantalla y se guarda junto. */
 interface Borrador {
@@ -303,9 +309,16 @@ export default function PiezaPage() {
 
           {conPantallas ? (
             <EditorPantallas
-              formato={borrador.formato}
+              marco={{
+                formato: borrador.formato,
+                tema: borrador.tema,
+                herramienta: delBorrador(borrador).herramienta,
+              }}
               pantallas={borrador.pantallas}
               onChange={(p) => cambiar('pantallas', p)}
+              textoPost={conTexto ? borrador.texto : null}
+              titulo={borrador.titulo}
+              sucio={sucio}
             />
           ) : null}
 
@@ -498,14 +511,21 @@ export default function PiezaPage() {
 /* ------------------------------------------------------------------ */
 
 function EditorPantallas({
-  formato,
+  marco,
   pantallas,
   onChange,
+  textoPost,
+  titulo,
+  sucio,
 }: {
-  formato: Formato
+  marco: MarcoPlaca
   pantallas: Pantalla[]
   onChange: (p: Pantalla[]) => void
+  textoPost: string | null
+  titulo: string
+  sucio: boolean
 }) {
+  const formato = marco.formato
   const historias = formato === 'historias'
   const nombre = historias ? 'Historia' : formato === 'imagen' ? 'Imagen' : 'Placa'
   const set = (i: number, cambio: Partial<Pantalla>) =>
@@ -534,14 +554,30 @@ function EditorPantallas({
           </Button>
         ) : null}
       </div>
-      {historias ? (
-        <p className="text-xs text-muted-foreground">
-          De 3 a 5 pantallas, poco texto en cada una. Que la última invite a responder o a escribir.
-        </p>
-      ) : null}
+      <p className="text-xs text-muted-foreground">
+        {historias
+          ? 'De 3 a 5 pantallas, poco texto en cada una. Que la última invite a responder o a escribir. '
+          : ''}
+        La primera línea de cada {nombre.toLowerCase()} es el título; lo que va entre *asteriscos* sale
+        en negrita.
+      </p>
+      <AccionesPlacas
+        marco={marco}
+        pantallas={pantallas}
+        textoPost={textoPost}
+        titulo={titulo}
+        sucio={sucio}
+      />
       <ol className="flex flex-col gap-3">
-        {pantallas.map((p, i) => (
-          <li key={i} className="rounded-xl border border-white/5 bg-white/[0.03] p-3">
+        {pantallas.map((p, i) => {
+          const plantilla = plantillaDe(p, i, pantallas.length)
+          const automatica = plantillaDe({ ...p, plantilla: null }, i, pantallas.length)
+          return (
+          <li
+            key={i}
+            className="grid grid-cols-1 gap-3 rounded-xl border border-white/5 bg-white/[0.03] p-3 sm:grid-cols-[1fr_9.5rem]"
+          >
+            <div className="min-w-0">
             <div className="mb-2 flex items-center gap-1">
               <span className="flex-1 text-xs font-medium text-muted-foreground">
                 {nombre} {i + 1}
@@ -567,12 +603,26 @@ function EditorPantallas({
                 <Trash2 />
               </Button>
             </div>
+            <SimpleSelect
+              size="sm"
+              className="mb-2 w-full sm:w-60"
+
+              value={p.plantilla ?? ''}
+              onValueChange={(v) => set(i, { plantilla: (v || null) as Plantilla | null })}
+              options={[
+                { value: '', label: `Automática (${etiqueta(PLANTILLAS, automatica)})` },
+                ...PLANTILLAS.map((x) => ({ value: x.value, label: x.label })),
+              ]}
+            />
             <Textarea
               value={p.texto}
               onChange={(e) => set(i, { texto: e.target.value })}
-              rows={historias ? 2 : 3}
+              rows={plantilla === 'chat' || plantilla === 'lista' || plantilla === 'antes_despues' ? 6 : 3}
               placeholder={i === 0 ? 'El gancho' : 'Qué dice'}
             />
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {PLANTILLAS.find((x) => x.value === plantilla)?.ayuda}
+            </p>
             {historias ? (
               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[12rem_1fr]">
                 <SimpleSelect
@@ -599,15 +649,20 @@ function EditorPantallas({
                 ) : null}
               </div>
             ) : null}
+            </div>
+            <div className="mx-auto w-40 sm:mx-0 sm:w-full">
+              <VistaPlaca marco={marco} pantalla={p} indice={i} total={pantallas.length} />
+            </div>
           </li>
-        ))}
+          )
+        })}
       </ol>
       {formato !== 'imagen' || pantallas.length === 0 ? (
         <Button
           size="sm"
           variant="ghost"
           className="self-start"
-          onClick={() => onChange([...pantallas, { texto: '', sticker: null, detalle: '' }])}
+          onClick={() => onChange([...pantallas, pantallaVacia()])}
         >
           <Plus data-icon="inline-start" />
           Agregar {nombre.toLowerCase()}
