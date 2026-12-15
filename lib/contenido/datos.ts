@@ -264,13 +264,15 @@ export interface Pieza extends Metricas {
   motivoDescarte: MotivoDescarte | null
   url: string | null
   publicadaAt: string | null
+  /** El id del post en Instagram, si se publicó desde el dashboard. */
+  igMediaId: string | null
   metricasAt: string | null
   createdAt: string
   updatedAt: string
 }
 
 export type PiezaInput = Partial<
-  Omit<Pieza, 'id' | 'publicadaAt' | 'metricasAt' | 'createdAt' | 'updatedAt'>
+  Omit<Pieza, 'id' | 'publicadaAt' | 'igMediaId' | 'metricasAt' | 'createdAt' | 'updatedAt'>
 >
 
 export interface SemanaInstagram {
@@ -345,6 +347,7 @@ export const aPieza = (r: any): Pieza => ({
   motivoDescarte: r.motivo_descarte,
   url: r.url,
   publicadaAt: r.publicada_at,
+  igMediaId: r.ig_media_id ?? null,
   alcance: num(r.alcance),
   meGusta: num(r.me_gusta),
   comentarios: num(r.comentarios),

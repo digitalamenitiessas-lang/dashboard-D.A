@@ -60,6 +60,7 @@ import {
   type Tema,
 } from '@/lib/contenido/datos'
 import { AccionesPlacas, VistaPlaca } from '@/components/contenido/placas'
+import { PublicarInstagram } from '@/components/contenido/instagram'
 
 /** Lo que se edita en la pantalla y se guarda junto. */
 interface Borrador {
@@ -110,7 +111,7 @@ async function copiar(texto: string, que: string) {
 export default function PiezaPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
-  const { loading, contenidoReady, piezas, guardarPieza, borrarPieza } = useStore()
+  const { loading, contenidoReady, piezas, guardarPieza, borrarPieza, refresh } = useStore()
   const { miembros, yo } = useMiembros()
   const pieza = piezas.find((p) => p.id === params.id)
 
@@ -368,6 +369,12 @@ export default function PiezaPage() {
 
         {/* Datos, estado y números */}
         <div className="flex flex-col gap-4">
+          <PublicarInstagram
+            pieza={pieza}
+            guardarAntes={() => (sucio ? guardar() : Promise.resolve(true))}
+            onPublicada={refresh}
+          />
+
           <EstadoCard
             pieza={pieza}
             guardando={guardando}

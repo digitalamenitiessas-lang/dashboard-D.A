@@ -38,6 +38,7 @@ import { PageHeader } from '@/components/shared/page-header'
 import { EstadoChip, FormatoChip, TemaChip } from '@/components/contenido/chips'
 import { DescartarMenu } from '@/components/contenido/descartar-menu'
 import { AprobarDialog, NuevaPiezaDialog } from '@/components/contenido/pieza-dialog'
+import { ConexionInstagramCard } from '@/components/contenido/instagram'
 import { useStore } from '@/lib/store'
 import { useMiembros, type Miembro } from '@/lib/tablero'
 import { formatDateShort, todayIso } from '@/lib/format'
@@ -166,6 +167,7 @@ export default function ContenidoPage() {
           </div>
           <MasAdelante piezas={piezas} desde={sumarDias(lunesProximo, 7)} miembros={miembros} />
           <SeguidoresCard lunes={lunesActual} />
+          <ConexionInstagramCard />
         </TabsContent>
 
         <TabsContent value="ideas">
