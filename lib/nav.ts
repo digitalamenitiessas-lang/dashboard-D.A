@@ -1,5 +1,6 @@
 import {
   Bell,
+  ClipboardList,
   FileText,
   Globe,
   FolderKanban,
@@ -58,6 +59,9 @@ export const navItems: NavItem[] = [
   { label: 'Contenido', href: '/contenido', icon: Megaphone },
   // Visitas de digitalamenities.com.ar (paso 29).
   { label: 'Web', href: '/web', icon: Globe },
+  // La libreta de una visita a un cliente: guía de preguntas, hallazgos y
+  // pendientes (paso 44).
+  { label: 'Relevamientos', href: '/relevamiento', icon: ClipboardList },
   { label: 'Notas e ideas', href: '/notas', icon: StickyNote, oculto: true },
   { label: 'Alertas', href: '/alertas', icon: Bell },
 ]

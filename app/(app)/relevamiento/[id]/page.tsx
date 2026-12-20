@@ -1,0 +1,430 @@
+'use client'
+
+import * as React from 'react'
+import Link from 'next/link'
+import { useParams } from 'next/navigation'
+import {
+  ArrowLeft,
+  Check,
+  CloudOff,
+  Copy,
+  Download,
+  LoaderCircle,
+  Plus,
+  Star,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react'
+import { toast } from 'sonner'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { PageHeader } from '@/components/shared/page-header'
+import {
+  claveRenglonNuevo,
+  clavePregunta,
+  renglones,
+  useRelevamiento,
+  type Datos,
+  type EstadoSync,
+  type Items,
+} from '@/lib/relevamiento/datos'
+import {
+  ESTADOS,
+  REGISTROS,
+  SECCIONES,
+  estaCerrada,
+  type Estado,
+  type Pregunta,
+  type Registro,
+} from '@/lib/relevamiento/guia'
+import { armarInforme } from '@/lib/relevamiento/informe'
+import { cn } from '@/lib/utils'
+
+const estadoDe = (items: Items, p: Pregunta): Estado =>
+  (items[clavePregunta(p.id)]?.estado as Estado) ?? 'pendiente'
+
+const str = (v: Datos[string]) => (typeof v === 'string' ? v : '')
+
+export default function RelevamientoPage() {
+  const { id } = useParams<{ id: string }>()
+  const { relevamiento, items, guardar, estado, error, cantPendientes } = useRelevamiento(id)
+  const [vista, setVista] = React.useState<string>(SECCIONES[0].id)
+  const [soloAbiertas, setSoloAbiertas] = React.useState(false)
+
+  const todas = SECCIONES.flatMap((s) => s.preguntas)
+  const cerradas = todas.filter((p) => estaCerrada(estadoDe(items, p))).length
+  const claveAbiertas = todas.filter((p) => p.clave && !estaCerrada(estadoDe(items, p))).length
+
+  const titulo = relevamiento?.nombre ?? 'Relevamiento'
+  const informe = () => armarInforme(titulo, relevamiento?.cliente ?? '', items)
+
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(informe())
+      toast.success('Informe copiado')
+    } catch {
+      toast.error('No se pudo copiar. Probá con Descargar.')
+    }
+  }
+
+  const descargar = () => {
+    const url = URL.createObjectURL(new Blob([informe()], { type: 'text/markdown' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `relevamiento-${titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const seccion = SECCIONES.find((s) => s.id === vista)
+  const registro = REGISTROS.find((r) => `reg:${r.id}` === vista)
+
+  return (
+    <div className="flex flex-col gap-5">
+      <Link
+        href="/relevamiento"
+        className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="size-4" /> Relevamientos
+      </Link>
+
+      <PageHeader title={titulo} description={relevamiento?.cliente || undefined}>
+        <Sync estado={estado} pendientes={cantPendientes} />
+        <Button variant="outline" size="sm" onClick={copiar}>
+          <Copy /> Copiar informe
+        </Button>
+        <Button variant="outline" size="sm" onClick={descargar}>
+          <Download /> Descargar
+        </Button>
+      </PageHeader>
+
+      {estado === 'error' && error ? (
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
+          <div>
+            <p className="font-medium">No se está guardando en la base.</p>
+            <p className="text-muted-foreground">
+              Lo que escribas queda en este navegador y se sube cuando se arregle. Detalle: {error}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+        <span>
+          <strong className="text-foreground tabular-nums">{cerradas}</strong> de{' '}
+          <span className="tabular-nums">{todas.length}</span> preguntas cerradas
+        </span>
+        <span className={cn(claveAbiertas > 0 && 'text-amber-400')}>
+          <strong className="tabular-nums">{claveAbiertas}</strong> clave sin responder
+        </span>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+        <nav className="flex gap-1.5 overflow-x-auto pb-1 lg:sticky lg:top-4 lg:flex-col lg:self-start lg:overflow-visible lg:pb-0">
+          {SECCIONES.map((s) => {
+            const hechas = s.preguntas.filter((p) => estaCerrada(estadoDe(items, p))).length
+            return (
+              <ItemNav
+                key={s.id}
+                activo={vista === s.id}
+                onClick={() => setVista(s.id)}
+                label={s.titulo}
+                cuenta={`${hechas}/${s.preguntas.length}`}
+                completo={hechas === s.preguntas.length}
+              />
+            )
+          })}
+          <div className="mx-1 w-px shrink-0 bg-border lg:mx-0 lg:my-2 lg:h-px lg:w-auto" />
+          {REGISTROS.map((r) => (
+            <ItemNav
+              key={r.id}
+              activo={vista === `reg:${r.id}`}
+              onClick={() => setVista(`reg:${r.id}`)}
+              label={r.titulo}
+              cuenta={String(renglones(items, r.id).length)}
+            />
+          ))}
+        </nav>
+
+        <div className="min-w-0">
+          {seccion ? (
+            <section className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-bold">{seccion.titulo}</h2>
+                  <p className="text-sm text-muted-foreground text-pretty">{seccion.objetivo}</p>
+                </div>
+                <Button
+                  variant={soloAbiertas ? 'default' : 'outline'}
+                  size="sm"
+                  aria-pressed={soloAbiertas}
+                  onClick={() => setSoloAbiertas((v) => !v)}
+                >
+                  Solo abiertas
+                </Button>
+              </div>
+              {seccion.preguntas
+                .filter((p) => !soloAbiertas || !estaCerrada(estadoDe(items, p)))
+                .map((p) => (
+                  <TarjetaPregunta
+                    key={p.id}
+                    pregunta={p}
+                    datos={items[clavePregunta(p.id)] ?? {}}
+                    onCambio={(c) => guardar(clavePregunta(p.id), c)}
+                  />
+                ))}
+            </section>
+          ) : registro ? (
+            <VistaRegistro registro={registro} items={items} guardar={guardar} />
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+function Sync({ estado, pendientes }: { estado: EstadoSync; pendientes: number }) {
+  const [Icono, textoEstado, tono] =
+    estado === 'guardado'
+      ? [Check, 'Guardado', 'text-neon-green']
+      : estado === 'sin_conexion'
+        ? [CloudOff, `Sin conexión · ${pendientes} por subir`, 'text-amber-400']
+        : estado === 'error'
+          ? [TriangleAlert, `Error · ${pendientes} por subir`, 'text-destructive']
+          : [LoaderCircle, estado === 'cargando' ? 'Cargando' : 'Guardando', 'text-muted-foreground']
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 text-xs', tono)} role="status">
+      <Icono className={cn('size-3.5', Icono === LoaderCircle && 'animate-spin')} />
+      {textoEstado}
+    </span>
+  )
+}
+
+function ItemNav({
+  activo,
+  onClick,
+  label,
+  cuenta,
+  completo,
+}: {
+  activo: boolean
+  onClick: () => void
+  label: string
+  cuenta: string
+  completo?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={activo ? 'page' : undefined}
+      className={cn(
+        'flex shrink-0 items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium whitespace-nowrap transition-colors',
+        activo
+          ? 'bg-neon-green/10 text-foreground'
+          : 'text-muted-foreground hover:bg-white/5 hover:text-foreground',
+      )}
+    >
+      {label}
+      <span className={cn('text-xs tabular-nums', completo ? 'text-neon-green' : 'opacity-70')}>
+        {cuenta}
+      </span>
+    </button>
+  )
+}
+
+const TONO_ESTADO: Record<Estado, string> = {
+  pendiente: 'border-border',
+  respondida: 'border-neon-green/40',
+  a_confirmar: 'border-amber-400/50',
+  no_aplica: 'border-border opacity-60',
+}
+
+function TarjetaPregunta({
+  pregunta,
+  datos,
+  onCambio,
+}: {
+  pregunta: Pregunta
+  datos: Datos
+  onCambio: (cambios: Datos) => void
+}) {
+  const estado = (datos.estado as Estado) ?? 'pendiente'
+  return (
+    <article className={cn('rounded-xl border bg-card p-4', TONO_ESTADO[estado])}>
+      <div className="flex items-start gap-2">
+        {pregunta.clave ? (
+          <Star
+            className="mt-0.5 size-4 shrink-0 fill-amber-400 text-amber-400"
+            aria-label="Pregunta clave"
+          />
+        ) : null}
+        <div className="min-w-0">
+          <h3 className="font-medium text-pretty">{pregunta.texto}</h3>
+          {pregunta.pista ? (
+            <p className="mt-0.5 text-sm text-muted-foreground text-pretty">{pregunta.pista}</p>
+          ) : null}
+        </div>
+      </div>
+
+      <Textarea
+        className="mt-3"
+        placeholder="Qué respondieron"
+        aria-label={`Respuesta: ${pregunta.texto}`}
+        value={str(datos.respuesta)}
+        onChange={(e) => {
+          const respuesta = e.target.value
+          // Escribir algo en una pendiente la da por respondida: es un toque
+          // menos en el momento en que menos manos libres hay.
+          onCambio(
+            estado === 'pendiente' && respuesta.trim()
+              ? { respuesta, estado: 'respondida' }
+              : { respuesta },
+          )
+        }}
+      />
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Opciones
+          valor={estado}
+          opciones={ESTADOS.map((e) => ({ value: e.value, label: e.label }))}
+          onCambio={(v) => onCambio({ estado: v })}
+          etiqueta="Estado"
+        />
+        <Input
+          className="h-9 min-w-40 flex-1 md:h-8"
+          placeholder="Quién lo dijo"
+          aria-label="Quién lo dijo"
+          value={str(datos.fuente)}
+          onChange={(e) => onCambio({ fuente: e.target.value })}
+        />
+      </div>
+    </article>
+  )
+}
+
+function Opciones({
+  valor,
+  opciones,
+  onCambio,
+  etiqueta,
+}: {
+  valor: string
+  opciones: { value: string; label: string }[]
+  onCambio: (v: string) => void
+  etiqueta: string
+}) {
+  return (
+    <div role="group" aria-label={etiqueta} className="flex flex-wrap gap-1">
+      {opciones.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          aria-pressed={valor === o.value}
+          onClick={() => onCambio(o.value)}
+          className={cn(
+            'h-9 rounded-md border px-2.5 text-xs font-medium transition-colors md:h-8',
+            valor === o.value
+              ? 'border-neon-green/50 bg-neon-green/15 text-foreground'
+              : 'border-border text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function VistaRegistro({
+  registro,
+  items,
+  guardar,
+}: {
+  registro: Registro
+  items: Items
+  guardar: (clave: string, cambios: Datos) => void
+}) {
+  const filas = renglones(items, registro.id)
+  const agregar = () => {
+    const inicial: Datos = { creado: new Date().toISOString() }
+    if (registro.id === 'pasos') inicial.orden = String(filas.length + 1)
+    guardar(claveRenglonNuevo(registro.id), inicial)
+  }
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-lg font-bold">{registro.titulo}</h2>
+          <p className="text-sm text-muted-foreground text-pretty">{registro.objetivo}</p>
+        </div>
+        <Button size="sm" onClick={agregar}>
+          <Plus /> Agregar {registro.singular}
+        </Button>
+      </div>
+
+      {filas.length === 0 ? (
+        <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+          Todavía no hay nada cargado.
+        </p>
+      ) : null}
+
+      {filas.map(({ clave, datos }) => (
+        <article key={clave} className="rounded-xl border bg-card p-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {registro.campos.map((campo) => (
+              <label
+                key={campo.id}
+                className={cn(
+                  'flex flex-col gap-1 text-xs text-muted-foreground',
+                  (campo.tipo === 'largo' || campo.titulo) && 'sm:col-span-2',
+                )}
+              >
+                {campo.label}
+                {campo.tipo === 'largo' ? (
+                  <Textarea
+                    className="min-h-12 text-foreground"
+                    value={str(datos[campo.id])}
+                    onChange={(e) => guardar(clave, { [campo.id]: e.target.value })}
+                  />
+                ) : campo.tipo === 'opcion' ? (
+                  <Opciones
+                    etiqueta={campo.label}
+                    valor={str(datos[campo.id])}
+                    opciones={(campo.opciones ?? []).map((o) => ({ value: o, label: o }))}
+                    onCambio={(v) => guardar(clave, { [campo.id]: v })}
+                  />
+                ) : (
+                  <Input
+                    className="text-foreground"
+                    value={str(datos[campo.id])}
+                    onChange={(e) => guardar(clave, { [campo.id]: e.target.value })}
+                  />
+                )}
+              </label>
+            ))}
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => {
+                if (window.confirm(`¿Borrar este ${registro.singular}?`)) {
+                  guardar(clave, { borrado: true })
+                }
+              }}
+            >
+              <Trash2 /> Borrar
+            </Button>
+          </div>
+        </article>
+      ))}
+    </section>
+  )
+}
