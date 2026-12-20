@@ -9,6 +9,7 @@ import {
   CloudOff,
   Copy,
   Download,
+  Flag,
   LoaderCircle,
   Plus,
   Star,
@@ -40,6 +41,7 @@ import {
   type Registro,
 } from '@/lib/relevamiento/guia'
 import { armarInforme } from '@/lib/relevamiento/informe'
+import { OPCIONES, UNICAS } from '@/lib/relevamiento/opciones'
 import { cn } from '@/lib/utils'
 
 const estadoDe = (items: Items, p: Pregunta): Estado =>
@@ -174,6 +176,14 @@ export default function RelevamientoPage() {
                     pregunta={p}
                     datos={items[clavePregunta(p.id)] ?? {}}
                     onCambio={(c) => guardar(clavePregunta(p.id), c)}
+                    onHallazgo={(detalle) => {
+                      guardar(claveRenglonNuevo('hallazgos'), {
+                        creado: new Date().toISOString(),
+                        titulo: p.texto,
+                        detalle,
+                      })
+                      toast.success('Anotado en Hallazgos')
+                    }}
                   />
                 ))}
             </section>
@@ -249,12 +259,31 @@ function TarjetaPregunta({
   pregunta,
   datos,
   onCambio,
+  onHallazgo,
 }: {
   pregunta: Pregunta
   datos: Datos
   onCambio: (cambios: Datos) => void
+  onHallazgo: (detalle: string) => void
 }) {
   const estado = (datos.estado as Estado) ?? 'pendiente'
+  const opciones = OPCIONES[pregunta.id] ?? []
+  const marcadas = Array.isArray(datos.marcadas) ? datos.marcadas : []
+  const unica = UNICAS.has(pregunta.id)
+  const marcar = (opcion: string) => {
+    const estaba = marcadas.includes(opcion)
+    const siguientes = estaba
+      ? marcadas.filter((m) => m !== opcion)
+      : unica
+        ? [opcion]
+        : [...marcadas, opcion]
+    // Marcar algo en una pendiente la da por respondida, igual que escribir.
+    onCambio(
+      estado === 'pendiente' && siguientes.length
+        ? { marcadas: siguientes, estado: 'respondida' }
+        : { marcadas: siguientes },
+    )
+  }
   return (
     <article className={cn('rounded-xl border bg-card p-4', TONO_ESTADO[estado])}>
       <div className="flex items-start gap-2">
@@ -272,9 +301,38 @@ function TarjetaPregunta({
         </div>
       </div>
 
+      {opciones.length ? (
+        <div
+          role="group"
+          aria-label={unica ? 'Elegí una' : 'Marcá las que correspondan'}
+          className="mt-3 flex flex-wrap gap-1.5"
+        >
+          {opciones.map((o) => {
+            const activa = marcadas.includes(o)
+            return (
+              <button
+                key={o}
+                type="button"
+                aria-pressed={activa}
+                onClick={() => marcar(o)}
+                className={cn(
+                  'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors md:min-h-9',
+                  activa
+                    ? 'border-neon-green/60 bg-neon-green/15 font-medium text-foreground'
+                    : 'border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+                )}
+              >
+                {activa ? <Check className="size-3.5 text-neon-green" /> : null}
+                {o}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+
       <Textarea
-        className="mt-3"
-        placeholder="Qué respondieron"
+        className={cn('mt-3', opciones.length > 0 && 'min-h-10')}
+        placeholder={opciones.length ? 'Detalle, o lo que no esté en las opciones' : 'Qué respondieron'}
         aria-label={`Respuesta: ${pregunta.texto}`}
         value={str(datos.respuesta)}
         onChange={(e) => {
@@ -303,6 +361,15 @@ function TarjetaPregunta({
           value={str(datos.fuente)}
           onChange={(e) => onCambio({ fuente: e.target.value })}
         />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground"
+          title="Anotar esto como hallazgo"
+          onClick={() => onHallazgo([...marcadas, str(datos.respuesta).trim()].filter(Boolean).join('. '))}
+        >
+          <Flag /> Hallazgo
+        </Button>
       </div>
     </article>
   )
@@ -397,7 +464,9 @@ function VistaRegistro({
                     etiqueta={campo.label}
                     valor={str(datos[campo.id])}
                     opciones={(campo.opciones ?? []).map((o) => ({ value: o, label: o }))}
-                    onCambio={(v) => guardar(clave, { [campo.id]: v })}
+                    onCambio={(v) =>
+                      guardar(clave, { [campo.id]: v === str(datos[campo.id]) ? '' : v })
+                    }
                   />
                 ) : (
                   <Input

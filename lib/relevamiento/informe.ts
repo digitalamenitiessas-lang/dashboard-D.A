@@ -22,10 +22,12 @@ export function armarInforme(titulo: string, cliente: string, items: Items): str
     for (const p of seccion.preguntas) {
       const d = items[`p:${p.id}`] ?? {}
       const estado = (d.estado as Estado) ?? 'pendiente'
+      const marcadas = Array.isArray(d.marcadas) ? d.marcadas : []
       const respuesta = texto(d.respuesta)
       const fuente = texto(d.fuente)
-      if (estado === 'no_aplica' && !respuesta) continue
+      if (estado === 'no_aplica' && !respuesta && !marcadas.length) continue
       lineas.push(`**${p.texto}**`)
+      if (marcadas.length) lineas.push(marcadas.map((m) => '- ' + m).join('\n'))
       if (respuesta) lineas.push(respuesta)
       const notas = [
         estado !== 'respondida' ? ESTADOS.find((e) => e.value === estado)?.label : '',

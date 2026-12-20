@@ -22,7 +22,7 @@ import { createClient } from '@/lib/supabase/client'
  * gana la última que guardó; claves distintas no se pisan nunca.
  */
 
-export type Datos = Record<string, string | boolean | undefined>
+export type Datos = Record<string, string | boolean | string[] | undefined>
 export type Items = Record<string, Datos>
 
 export interface Relevamiento {
