@@ -22,7 +22,8 @@ import { createClient } from '@/lib/supabase/client'
  * gana la última que guardó; claves distintas no se pisan nunca.
  */
 
-export type Datos = Record<string, string | boolean | string[] | undefined>
+/** Casi todo es texto; `marcadas` es una lista y el item `plan` trae un objeto. */
+export type Datos = Record<string, unknown>
 export type Items = Record<string, Datos>
 
 export interface Relevamiento {
@@ -217,6 +218,14 @@ export function useRelevamiento(id: string) {
 export const clavePregunta = (idPregunta: string) => `p:${idPregunta}`
 export const claveRenglonNuevo = (idRegistro: string) =>
   `r:${idRegistro}:${crypto.randomUUID()}`
+
+/** Los audios vivos, del más viejo al más nuevo. */
+export function audios(items: Items) {
+  return Object.entries(items)
+    .filter(([clave, datos]) => clave.startsWith('a:') && !datos.borrado)
+    .map(([clave, datos]) => ({ clave, datos }))
+    .sort((a, b) => String(a.datos.creado ?? '').localeCompare(String(b.datos.creado ?? '')))
+}
 
 /** Los renglones vivos de un registro, en el orden en que se cargaron. */
 export function renglones(items: Items, idRegistro: string) {

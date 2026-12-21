@@ -22,7 +22,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { PageHeader } from '@/components/shared/page-header'
+import { VistaAudios } from '@/components/relevamiento/audios'
+import { VistaPlan, planDe } from '@/components/relevamiento/plan'
 import {
+  audios,
   claveRenglonNuevo,
   clavePregunta,
   renglones,
@@ -42,6 +45,7 @@ import {
 } from '@/lib/relevamiento/guia'
 import { armarInforme } from '@/lib/relevamiento/informe'
 import { OPCIONES, UNICAS } from '@/lib/relevamiento/opciones'
+import { planAMarkdown } from '@/lib/relevamiento/plan'
 import { cn } from '@/lib/utils'
 
 const estadoDe = (items: Items, p: Pregunta): Estado =>
@@ -51,7 +55,8 @@ const str = (v: Datos[string]) => (typeof v === 'string' ? v : '')
 
 export default function RelevamientoPage() {
   const { id } = useParams<{ id: string }>()
-  const { relevamiento, items, guardar, estado, error, cantPendientes } = useRelevamiento(id)
+  const { relevamiento, items, guardar, estado, error, cantPendientes, sincronizar } =
+    useRelevamiento(id)
   const [vista, setVista] = React.useState<string>(SECCIONES[0].id)
   const [soloAbiertas, setSoloAbiertas] = React.useState(false)
 
@@ -60,7 +65,13 @@ export default function RelevamientoPage() {
   const claveAbiertas = todas.filter((p) => p.clave && !estaCerrada(estadoDe(items, p))).length
 
   const titulo = relevamiento?.nombre ?? 'Relevamiento'
-  const informe = () => armarInforme(titulo, relevamiento?.cliente ?? '', items)
+  const listaAudios = audios(items)
+  const plan = planDe(items)
+  // El informe lleva también el plan, si ya se hizo: es lo que se le pasa a
+  // quien arranque el proyecto.
+  const informe = () =>
+    armarInforme(titulo, relevamiento?.cliente ?? '', items) +
+    (plan ? '\n' + planAMarkdown(plan.plan) + '\n' : '')
 
   const copiar = async () => {
     try {
@@ -149,6 +160,20 @@ export default function RelevamientoPage() {
               cuenta={String(renglones(items, r.id).length)}
             />
           ))}
+          <div className="mx-1 w-px shrink-0 bg-border lg:mx-0 lg:my-2 lg:h-px lg:w-auto" />
+          <ItemNav
+            activo={vista === 'audios'}
+            onClick={() => setVista('audios')}
+            label="Audios"
+            cuenta={String(listaAudios.length)}
+          />
+          <ItemNav
+            activo={vista === 'plan'}
+            onClick={() => setVista('plan')}
+            label="Análisis y plan"
+            cuenta={plan ? '✓' : ''}
+            completo={!!plan}
+          />
         </nav>
 
         <div className="min-w-0">
@@ -189,6 +214,21 @@ export default function RelevamientoPage() {
             </section>
           ) : registro ? (
             <VistaRegistro registro={registro} items={items} guardar={guardar} />
+          ) : vista === 'audios' ? (
+            <VistaAudios
+              relevamientoId={id}
+              items={items}
+              guardar={guardar}
+              sincronizar={sincronizar}
+            />
+          ) : vista === 'plan' ? (
+            <VistaPlan
+              relevamientoId={id}
+              items={items}
+              sincronizar={sincronizar}
+              sinSubir={cantPendientes}
+              enTranscripcion={listaAudios.filter((a) => a.datos.estado === 'transcribiendo').length}
+            />
           ) : null}
         </div>
       </div>
@@ -268,7 +308,9 @@ function TarjetaPregunta({
 }) {
   const estado = (datos.estado as Estado) ?? 'pendiente'
   const opciones = OPCIONES[pregunta.id] ?? []
-  const marcadas = Array.isArray(datos.marcadas) ? datos.marcadas : []
+  const marcadas: string[] = Array.isArray(datos.marcadas)
+    ? datos.marcadas.filter((m): m is string => typeof m === 'string')
+    : []
   const unica = UNICAS.has(pregunta.id)
   const marcar = (opcion: string) => {
     const estaba = marcadas.includes(opcion)

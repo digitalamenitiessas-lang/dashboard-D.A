@@ -9,6 +9,8 @@ import type { Datos, Items } from './datos'
  */
 
 const texto = (v: Datos[string]) => (typeof v === 'string' ? v.trim() : '')
+const listaDe = (v: Datos[string]) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 
 export function armarInforme(titulo: string, cliente: string, items: Items): string {
   const lineas: string[] = [`# Relevamiento: ${titulo}`]
@@ -22,7 +24,7 @@ export function armarInforme(titulo: string, cliente: string, items: Items): str
     for (const p of seccion.preguntas) {
       const d = items[`p:${p.id}`] ?? {}
       const estado = (d.estado as Estado) ?? 'pendiente'
-      const marcadas = Array.isArray(d.marcadas) ? d.marcadas : []
+      const marcadas = listaDe(d.marcadas)
       const respuesta = texto(d.respuesta)
       const fuente = texto(d.fuente)
       if (estado === 'no_aplica' && !respuesta && !marcadas.length) continue
@@ -58,6 +60,20 @@ export function armarInforme(titulo: string, cliente: string, items: Items): str
         if (valor) lineas.push(`- ${campo.label}: ${valor.replace(/\n+/g, ' ')}`)
       }
       lineas.push('')
+    }
+  }
+
+  const transcriptos = Object.entries(items)
+    .filter(([clave, d]) => clave.startsWith('a:') && !d.borrado && texto(d.transcripcion))
+    .map(([, d]) => d)
+    .sort((a, b) => String(a.creado ?? '').localeCompare(String(b.creado ?? '')))
+  if (transcriptos.length) {
+    lineas.push('## Audios (transcripción automática)', '')
+    for (const d of transcriptos) {
+      lineas.push(`### ${texto(d.nombre) || 'Audio'}`)
+      const autor = texto(d.autor)
+      if (autor) lineas.push(`_Subido por ${autor}_`)
+      lineas.push('', texto(d.transcripcion), '')
     }
   }
 
