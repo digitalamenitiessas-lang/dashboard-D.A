@@ -6,11 +6,9 @@ import { useParams } from 'next/navigation'
 import {
   ArrowLeft,
   Check,
-  CloudOff,
   Copy,
   Download,
   Flag,
-  LoaderCircle,
   Plus,
   Star,
   Trash2,
@@ -23,7 +21,9 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { PageHeader } from '@/components/shared/page-header'
 import { VistaAudios } from '@/components/relevamiento/audios'
+import { VistaInformes } from '@/components/relevamiento/informes'
 import { VistaPlan, planDe } from '@/components/relevamiento/plan'
+import { Sync } from '@/components/relevamiento/sync'
 import {
   audios,
   claveRenglonNuevo,
@@ -31,7 +31,6 @@ import {
   renglones,
   useRelevamiento,
   type Datos,
-  type EstadoSync,
   type Items,
 } from '@/lib/relevamiento/datos'
 import {
@@ -44,6 +43,7 @@ import {
   type Registro,
 } from '@/lib/relevamiento/guia'
 import { armarInforme } from '@/lib/relevamiento/informe'
+import { informes } from '@/lib/relevamiento/informes'
 import { OPCIONES, UNICAS } from '@/lib/relevamiento/opciones'
 import { planAMarkdown } from '@/lib/relevamiento/plan'
 import { cn } from '@/lib/utils'
@@ -174,6 +174,12 @@ export default function RelevamientoPage() {
             cuenta={plan ? '✓' : ''}
             completo={!!plan}
           />
+          <ItemNav
+            activo={vista === 'informes'}
+            onClick={() => setVista('informes')}
+            label="Informes"
+            cuenta={String(informes(items).length)}
+          />
         </nav>
 
         <div className="min-w-0">
@@ -229,6 +235,14 @@ export default function RelevamientoPage() {
               sinSubir={cantPendientes}
               enTranscripcion={listaAudios.filter((a) => a.datos.estado === 'transcribiendo').length}
             />
+          ) : vista === 'informes' ? (
+            <VistaInformes
+              relevamientoId={id}
+              titulo={titulo}
+              items={items}
+              guardar={guardar}
+              sinSubir={cantPendientes}
+            />
           ) : null}
         </div>
       </div>
@@ -237,23 +251,6 @@ export default function RelevamientoPage() {
 }
 
 /* ------------------------------------------------------------------ */
-
-function Sync({ estado, pendientes }: { estado: EstadoSync; pendientes: number }) {
-  const [Icono, textoEstado, tono] =
-    estado === 'guardado'
-      ? [Check, 'Guardado', 'text-neon-green']
-      : estado === 'sin_conexion'
-        ? [CloudOff, `Sin conexión · ${pendientes} por subir`, 'text-amber-400']
-        : estado === 'error'
-          ? [TriangleAlert, `Error · ${pendientes} por subir`, 'text-destructive']
-          : [LoaderCircle, estado === 'cargando' ? 'Cargando' : 'Guardando', 'text-muted-foreground']
-  return (
-    <span className={cn('inline-flex items-center gap-1.5 text-xs', tono)} role="status">
-      <Icono className={cn('size-3.5', Icono === LoaderCircle && 'animate-spin')} />
-      {textoEstado}
-    </span>
-  )
-}
 
 function ItemNav({
   activo,

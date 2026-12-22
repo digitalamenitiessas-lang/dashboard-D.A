@@ -207,3 +207,27 @@
 @utility text-glow-green {
   text-shadow: 0 0 18px oklch(0.86 0.2 155 / 45%);
 }
+
+/* ── Imprimir un informe de relevamiento ──────────────────────────────────
+ * Sale solo la presentación, sin el sistema alrededor. El `:has` hace que el
+ * resto de las pantallas se impriman como siempre. */
+@media print {
+  html:has(#informe-presentacion) {
+    color-scheme: light;
+    background: #fff !important;
+  }
+  body:has(> #informe-presentacion) {
+    min-height: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+  body:has(> #informe-presentacion) > *:not(#informe-presentacion) {
+    display: none !important;
+  }
+  #informe-presentacion {
+    position: static;
+    overflow: visible;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
