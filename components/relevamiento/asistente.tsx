@@ -47,6 +47,8 @@ export function Asistente({
   descripcion = 'Responde con lo que está cargado, también lo interno. Es para el equipo, no para mostrarle al cliente.',
   sugerencias = SUGERENCIAS,
   boton,
+  separar,
+  pie,
 }: {
   relevamientoId?: string
   /** Con qué nombre se guarda la charla en este navegador. */
@@ -58,6 +60,13 @@ export function Asistente({
   sugerencias?: string[]
   /** Otro botón para abrirlo, en lugar del flotante. */
   boton?: (abrir: () => void) => React.ReactNode
+  /**
+   * Saca de una respuesta lo que no es texto y dice qué dibujar en su lugar.
+   * `cambiar` reescribe la respuesta guardada.
+   */
+  separar?: (respuesta: string, cambiar: (t: string) => void) => { texto: string; extra: React.ReactNode }
+  /** Lo que va arriba del cuadro para escribir. */
+  pie?: React.ReactNode
 }) {
   const clave = claveCharla(charla)
   const [abierto, setAbierto] = React.useState(false)
@@ -83,14 +92,32 @@ export function Asistente({
     return () => cancelAnimationFrame(cuadro)
   }, [mensajes.length, abierto])
 
-  const guardar = (m: Mensaje[]) => {
-    setMensajes(m)
+  // Al terminar pueden aparecer cosas debajo del texto: se muestran, salvo que
+  // la persona haya subido a releer.
+  React.useEffect(() => {
+    const l = lista.current
+    if (!escribiendo && l && l.scrollHeight - l.scrollTop - l.clientHeight < 600) l.scrollTop = l.scrollHeight
+  }, [escribiendo])
+
+  const persistir = (m: Mensaje[]) => {
     try {
       localStorage.setItem(clave, JSON.stringify(m.slice(-60)))
     } catch {
       // Sin lugar en el navegador la charla sigue, solo que no queda guardada.
     }
   }
+
+  const guardar = (m: Mensaje[]) => {
+    setMensajes(m)
+    persistir(m)
+  }
+
+  const cambiar = (i: number, t: string) =>
+    setMensajes((antes) => {
+      const m = antes.map((x, k) => (k === i ? { ...x, texto: t } : x))
+      persistir(m)
+      return m
+    })
 
   const preguntar = async (pregunta: string) => {
     const p = pregunta.trim()
@@ -176,21 +203,32 @@ export function Asistente({
                 ))}
               </div>
             ) : null}
-            {mensajes.map((m, i) =>
-              m.rol === 'usuario' ? (
+            {mensajes.map((m, i) => {
+              const enCurso = escribiendo && i === mensajes.length - 1
+              const partes =
+                m.rol === 'asistente' && separar
+                  ? separar(m.texto, (t) => cambiar(i, t))
+                  : { texto: m.texto, extra: null }
+              return m.rol === 'usuario' ? (
                 <p key={i} className="max-w-[85%] self-end rounded-xl bg-muted px-3 py-2 break-words whitespace-pre-wrap">
                   {m.texto}
                 </p>
               ) : (
                 <div key={i} className="flex min-w-0 flex-col items-start gap-1">
-                  <Texto texto={m.texto} />
-                  {escribiendo && i === mensajes.length - 1 ? null : (
+                  <Texto texto={partes.texto} />
+                  {enCurso || !partes.extra ? null : (
+                    // Mientras llega otra respuesta no se envía nada: las dos escriben la charla.
+                    <fieldset className="w-full min-w-0" disabled={escribiendo}>
+                      {partes.extra}
+                    </fieldset>
+                  )}
+                  {enCurso ? null : (
                     <Button
                       variant="ghost"
                       size="sm"
                       className="-ml-2 text-muted-foreground"
                       onClick={() =>
-                        navigator.clipboard.writeText(m.texto).then(
+                        navigator.clipboard.writeText(partes.texto).then(
                           () => toast.success('Respuesta copiada'),
                           () => toast.error('No se pudo copiar.'),
                         )
@@ -200,13 +238,14 @@ export function Asistente({
                     </Button>
                   )}
                 </div>
-              ),
-            )}
+              )
+            })}
             {escribiendo && ultimo?.rol === 'usuario' ? (
               <p className="animate-pulse text-muted-foreground">Leyendo el relevamiento…</p>
             ) : null}
           </div>
 
+          {pie}
           <form
             className="flex flex-col gap-2 border-t p-4"
             onSubmit={(e) => {

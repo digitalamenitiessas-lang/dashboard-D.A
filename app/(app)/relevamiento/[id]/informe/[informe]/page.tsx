@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Asistente } from '@/components/relevamiento/asistente'
 import { pedirBloques } from '@/components/relevamiento/informes'
+import { ConformidadesEquipo, conformidadesDe } from '@/components/relevamiento/conformidad'
 import { ObservacionesEquipo, observacionesDe } from '@/components/relevamiento/observaciones'
 import { Papel, VistaBloque, estilos } from '@/components/relevamiento/papel'
 import { Presentacion } from '@/components/relevamiento/presentacion'
@@ -59,6 +60,8 @@ export default function InformePage() {
   const nombre = typeof meta?.nombre === 'string' ? meta.nombre : ''
   const bloques = bloquesDe(items, informe)
   const visibles = bloques.filter((b) => !b.interno)
+  const conformidades = conformidadesDe(items, visibles)
+  const conformes = new Set(conformidades.filter((c) => c.vigente).map((c) => c.bloque)).size
   const sinAtender = observacionesDe(items, informe).filter(
     (o) => !o.atendida && bloques.some((b) => b.clave === o.bloque),
   )
@@ -182,6 +185,11 @@ export default function InformePage() {
 
       <Asistente relevamientoId={id} sinSubir={cantPendientes} />
 
+      {conformidades.length ? (
+        <p className="text-sm text-muted-foreground">
+          El cliente dio su conformidad a {conformes} de {visibles.length} bloques.
+        </p>
+      ) : null}
       {sinAtender.length ? (
         <button
           type="button"
@@ -266,6 +274,7 @@ export default function InformePage() {
               onCambio={(c) => guardar(b.clave, c)}
               onMarcar={(filas) => guardar(b.clave, { filas })}
             />
+            <ConformidadesEquipo lista={conformidades.filter((c) => c.bloque === b.clave)} />
             <ObservacionesEquipo bloque={b.clave} items={items} guardar={guardar} />
           </section>
         ))}

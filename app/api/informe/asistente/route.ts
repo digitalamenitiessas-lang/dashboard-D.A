@@ -61,7 +61,7 @@ export async function POST(req: Request) {
     const cuerpo = await responderEnVivo({
       modelo: MODELO_ASISTENTE,
       sistema: SISTEMA_ASISTENTE_LECTOR,
-      material: `# Informe: ${informe.nombre}\n\n${bloquesComoTexto(informe.bloques)}`,
+      material: `# Informe: ${informe.nombre}\n\n${bloquesComoTexto(informe.bloques, true)}`,
       mensajes: mensajes.map((m) => ({
         role: m.rol === 'usuario' ? ('user' as const) : ('assistant' as const),
         content: m.texto,

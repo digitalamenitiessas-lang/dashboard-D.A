@@ -14,6 +14,7 @@ export function Presentacion({
   acciones,
   onMarcar,
   debajo,
+  arriba,
 }: {
   nombre: string
   bloques: Bloque[]
@@ -25,6 +26,8 @@ export function Presentacion({
   onMarcar?: (clave: string, filas: Fila[]) => void
   /** Lo que va al pie de cada bloque. */
   debajo?: (b: Bloque) => React.ReactNode
+  /** Lo que va antes del primer bloque. */
+  arriba?: React.ReactNode
 }) {
   const [conFuentes, setConFuentes] = React.useState(true)
   return (
@@ -60,6 +63,7 @@ export function Presentacion({
         {acciones}
       </div>
       <Papel className={conFuentes ? undefined : estilos.sinFuentes}>
+        {arriba}
         {bloques.map((b, i) => (
           <section key={b.clave} id={b.clave} className={cn(estilos.bloque, 'scroll-mt-12')}>
             <VistaBloque
