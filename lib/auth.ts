@@ -1,5 +1,15 @@
 import type { User } from '@supabase/supabase-js'
 
+/** La única pantalla de una cuenta de cliente. */
+export const RUTA_INFORME = '/informe'
+
+/**
+ * ¿Es una cuenta de cliente, que solo lee su informe? El rol lo escribe la
+ * base (`supabase/45_lectores_de_informes.sql`) y el usuario no lo puede
+ * cambiar. Esto ordena la navegación; el que protege los datos es Postgres.
+ */
+export const esLector = (user: User | null) => user?.role === 'cliente_lector'
+
 /** La ruta donde se elige una contraseña propia. Sin ñ ni acentos: es una URL. */
 export const RUTA_CAMBIAR_PASSWORD = '/cambiar-contrasena'
 

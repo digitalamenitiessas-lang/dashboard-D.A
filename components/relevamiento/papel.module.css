@@ -965,3 +965,54 @@
     width: 100%;
   }
 }
+
+/* El plan y el calendario entran cada uno en una hoja, aun con seis tareas en
+ * una columna o trece en la lista. */
+@media print {
+  .horizonte {
+    gap: 5px;
+  }
+  .plan .fila {
+    padding: 5px 8px;
+  }
+  .cabeza {
+    border-top-width: 5px;
+    padding-top: 4px;
+  }
+  .cabeza b {
+    font-size: 15px;
+  }
+  .plan .estado {
+    margin-bottom: 1px;
+    padding-block: 0;
+    font-size: 9.5px;
+    line-height: 1.3;
+    min-height: 0;
+  }
+  .plan .nombre {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .plan .detalle,
+  .plan .extra {
+    margin-top: 1px;
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+  .plan .fuente {
+    margin-top: 1px;
+    font-size: 9px;
+  }
+  .cronograma .fila,
+  .cronograma .via {
+    min-height: 26px;
+  }
+  .cronograma .fila > div:first-child {
+    padding: 0;
+    line-height: 1.15;
+  }
+  .cronograma .fuente {
+    margin: -2px 0 1px;
+    line-height: 1.1;
+  }
+}

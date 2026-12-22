@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   Flag,
+  Pencil,
   Plus,
   Star,
   Trash2,
@@ -56,10 +57,13 @@ const str = (v: Datos[string]) => (typeof v === 'string' ? v : '')
 
 export default function RelevamientoPage() {
   const { id } = useParams<{ id: string }>()
-  const { relevamiento, items, guardar, estado, error, cantPendientes, sincronizar } =
+  const { relevamiento, renombrar, items, guardar, estado, error, cantPendientes, sincronizar } =
     useRelevamiento(id)
   const [vista, setVista] = React.useState<string>(SECCIONES[0].id)
   const [soloAbiertas, setSoloAbiertas] = React.useState(false)
+  /** El nombre que se está escribiendo; null si no se está cambiando. */
+  const [nombreNuevo, setNombreNuevo] = React.useState<string | null>(null)
+  const [renombrando, setRenombrando] = React.useState(false)
 
   const todas = SECCIONES.flatMap((s) => s.preguntas)
   const cerradas = todas.filter((p) => estaCerrada(estadoDe(items, p))).length
@@ -106,8 +110,52 @@ export default function RelevamientoPage() {
 
       <Asistente relevamientoId={id} sinSubir={cantPendientes} />
 
+      {nombreNuevo !== null ? (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            const nombre = nombreNuevo.trim()
+            if (!nombre || renombrando) return
+            if (nombre === relevamiento?.nombre) return setNombreNuevo(null)
+            setRenombrando(true)
+            try {
+              await renombrar(nombre)
+              setNombreNuevo(null)
+              toast.success('Nombre cambiado')
+            } catch {
+              toast.error('No se pudo cambiar el nombre. Revisá la conexión y probá de nuevo.')
+            }
+            setRenombrando(false)
+          }}
+        >
+          <Input
+            autoFocus
+            aria-label="Nombre del relevamiento"
+            className="h-10 min-w-48 flex-1 font-display text-lg font-bold"
+            maxLength={120}
+            value={nombreNuevo}
+            onChange={(e) => setNombreNuevo(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setNombreNuevo(null)
+            }}
+          />
+          <Button type="submit" disabled={!nombreNuevo.trim() || renombrando}>
+            {renombrando ? 'Guardando…' : 'Guardar'}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setNombreNuevo(null)}>
+            Cancelar
+          </Button>
+        </form>
+      ) : null}
+
       <PageHeader title={titulo} description={relevamiento?.cliente || undefined}>
         <Sync estado={estado} pendientes={cantPendientes} />
+        {relevamiento && nombreNuevo === null ? (
+          <Button variant="outline" size="sm" onClick={() => setNombreNuevo(relevamiento.nombre)}>
+            <Pencil /> Cambiar nombre
+          </Button>
+        ) : null}
         <Button variant="outline" size="sm" onClick={copiar}>
           <Copy /> Copiar informe
         </Button>

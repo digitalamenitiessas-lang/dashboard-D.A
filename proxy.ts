@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { RUTA_CAMBIAR_PASSWORD, needsPasswordChange } from '@/lib/auth'
+import { RUTA_CAMBIAR_PASSWORD, RUTA_INFORME, esLector, needsPasswordChange } from '@/lib/auth'
 
 /**
  * Refreshes the Supabase session on every request and gates the app:
@@ -115,6 +115,12 @@ export async function proxy(request: NextRequest) {
   if (needsPasswordChange(user)) {
     if (esApi) return cortar(403, 'Primero tenés que cambiar la contraseña.')
     return isPasswordRoute ? response : irA(RUTA_CAMBIAR_PASSWORD)
+  }
+
+  // Una cuenta de cliente tiene una sola pantalla y ninguna API.
+  if (esLector(user)) {
+    if (esApi) return cortar(403, 'Esta cuenta solo puede ver el informe.')
+    return esRuta(RUTA_INFORME) || isPasswordRoute ? response : irA(RUTA_INFORME)
   }
 
   // Al día con la contraseña, /cambiar-contrasena sigue siendo accesible a

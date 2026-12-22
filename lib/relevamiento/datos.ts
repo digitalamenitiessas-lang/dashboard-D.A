@@ -208,7 +208,22 @@ export function useRelevamiento(id: string) {
     [persistir, sincronizar],
   )
 
-  return { relevamiento, items, guardar, estado, error, cantPendientes, sincronizar }
+  /** Cambia el nombre en la base. Necesita conexión: no pasa por los pendientes. */
+  const renombrar = React.useCallback(
+    async (nombre: string) => {
+      const { data, error: e } = await supabase
+        .from('relevamientos')
+        .update({ nombre })
+        .eq('id', id)
+        .select('id, nombre, cliente, created_at')
+        .single()
+      if (e) throw e
+      setRelevamiento(data as Relevamiento)
+    },
+    [id, supabase],
+  )
+
+  return { relevamiento, renombrar, items, guardar, estado, error, cantPendientes, sincronizar }
 }
 
 /* ------------------------------------------------------------------ */

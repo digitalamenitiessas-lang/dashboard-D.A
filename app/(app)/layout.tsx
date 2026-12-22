@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { AppShell } from '@/components/layout/app-shell'
 import { StoreProvider } from '@/lib/store'
 import { createClient } from '@/lib/supabase/server'
-import { RUTA_CAMBIAR_PASSWORD, needsPasswordChange } from '@/lib/auth'
+import { RUTA_CAMBIAR_PASSWORD, RUTA_INFORME, esLector, needsPasswordChange } from '@/lib/auth'
 
 export default async function AppLayout({
   children,
@@ -25,6 +25,8 @@ export default async function AppLayout({
   // alguien que todavía usa la contraseña provisoria llegaba a ver el shell
   // de la app entera.
   if (needsPasswordChange(user)) redirect(RUTA_CAMBIAR_PASSWORD)
+
+  if (esLector(user)) redirect(RUTA_INFORME)
 
   return (
     <StoreProvider>

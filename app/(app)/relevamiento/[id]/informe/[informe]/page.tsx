@@ -26,6 +26,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Asistente } from '@/components/relevamiento/asistente'
 import { pedirBloques } from '@/components/relevamiento/informes'
 import { Papel, VistaBloque, estilos } from '@/components/relevamiento/papel'
+import { Presentacion } from '@/components/relevamiento/presentacion'
 import { Sync } from '@/components/relevamiento/sync'
 import { useRelevamiento } from '@/lib/relevamiento/datos'
 import {
@@ -50,7 +51,6 @@ export default function InformePage() {
   const { relevamiento, items, guardar, estado, error, cantPendientes } = useRelevamiento(id)
   const [presentando, setPresentando] = React.useState(false)
   const [imprimir, setImprimir] = React.useState(false)
-  const [conFuentes, setConFuentes] = React.useState(true)
   /** Dónde está abierto el pedido a la IA: la clave de un bloque, o 'nuevo'. */
   const [ia, setIa] = React.useState<string | null>(null)
 
@@ -289,38 +289,12 @@ export default function InformePage() {
 
       {presentando
         ? createPortal(
-            <div
-              id="informe-presentacion"
-              role="dialog"
-              aria-modal="true"
-              aria-label={nombre}
-              className="fixed inset-0 z-50 overflow-y-auto bg-white"
-            >
-              <div className="sticky top-0 z-10 flex items-center gap-1 bg-[#141414] px-3 py-2 text-sm text-white print:hidden">
-                <nav aria-label="Secciones" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-                  {visibles
-                    .filter((b) => b.seccion)
-                    .map((b) => (
-                      <button
-                        key={b.clave}
-                        type="button"
-                        className="shrink-0 rounded-md px-3 py-1.5 hover:bg-white/15"
-                        onClick={() =>
-                          document.getElementById(b.clave)?.scrollIntoView({ behavior: 'smooth' })
-                        }
-                      >
-                        {b.seccion}
-                      </button>
-                    ))}
-                </nav>
-                <button
-                  type="button"
-                  aria-pressed={conFuentes}
-                  className="shrink-0 rounded-md px-3 py-1.5 hover:bg-white/15"
-                  onClick={() => setConFuentes(!conFuentes)}
-                >
-                  {conFuentes ? 'Ocultar fuentes' : 'Ver fuentes'}
-                </button>
+            <Presentacion
+              nombre={nombre}
+              bloques={visibles}
+              dialogo
+              onMarcar={(clave, filas) => guardar(clave, { filas })}
+              acciones={
                 <button
                   type="button"
                   autoFocus
@@ -331,19 +305,8 @@ export default function InformePage() {
                 >
                   <X className="size-5" />
                 </button>
-              </div>
-              <Papel className={conFuentes ? undefined : estilos.sinFuentes}>
-                {visibles.map((b, i) => (
-                  <section key={b.clave} id={b.clave} className={cn(estilos.bloque, 'scroll-mt-12')}>
-                    <VistaBloque
-                      bloque={b}
-                      portada={i === 0}
-                      onMarcar={(filas) => guardar(b.clave, { filas })}
-                    />
-                  </section>
-                ))}
-              </Papel>
-            </div>,
+              }
+            />,
             document.body,
           )
         : null}
