@@ -13,6 +13,7 @@ export function Presentacion({
   dialogo,
   acciones,
   onMarcar,
+  debajo,
 }: {
   nombre: string
   bloques: Bloque[]
@@ -22,6 +23,8 @@ export function Presentacion({
   acciones: React.ReactNode
   /** Sin esto, los estados y las casillas quedan fijos. */
   onMarcar?: (clave: string, filas: Fila[]) => void
+  /** Lo que va al pie de cada bloque. */
+  debajo?: (b: Bloque) => React.ReactNode
 }) {
   const [conFuentes, setConFuentes] = React.useState(true)
   return (
@@ -64,6 +67,7 @@ export function Presentacion({
               portada={i === 0}
               onMarcar={onMarcar && ((filas) => onMarcar(b.clave, filas))}
             />
+            {debajo?.(b)}
           </section>
         ))}
       </Papel>

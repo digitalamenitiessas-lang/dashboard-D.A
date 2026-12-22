@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Asistente } from '@/components/relevamiento/asistente'
 import { pedirBloques } from '@/components/relevamiento/informes'
+import { ObservacionesEquipo, observacionesDe } from '@/components/relevamiento/observaciones'
 import { Papel, VistaBloque, estilos } from '@/components/relevamiento/papel'
 import { Presentacion } from '@/components/relevamiento/presentacion'
 import { Sync } from '@/components/relevamiento/sync'
@@ -58,6 +59,9 @@ export default function InformePage() {
   const nombre = typeof meta?.nombre === 'string' ? meta.nombre : ''
   const bloques = bloquesDe(items, informe)
   const visibles = bloques.filter((b) => !b.interno)
+  const sinAtender = observacionesDe(items, informe).filter(
+    (o) => !o.atendida && bloques.some((b) => b.clave === o.bloque),
+  )
 
   const agregar = (b: Contenido) =>
     guardar(claveBloqueNuevo(informe), { ...b, orden: (bloques.at(-1)?.orden ?? 0) + 1 })
@@ -178,9 +182,20 @@ export default function InformePage() {
 
       <Asistente relevamientoId={id} sinSubir={cantPendientes} />
 
+      {sinAtender.length ? (
+        <button
+          type="button"
+          className="w-fit rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-left text-sm"
+          onClick={() => document.getElementById(`editar-${sinAtender[0].bloque}`)?.scrollIntoView({ behavior: 'smooth' })}
+        >
+          {sinAtender.length === 1 ? 'Hay una observación' : `Hay ${sinAtender.length} observaciones`} del cliente sin
+          atender. Ver la primera.
+        </button>
+      ) : null}
+
       <Papel className="rounded-xl">
         {bloques.map((b, i) => (
-          <section key={b.clave} className={cn(estilos.bloque, b.interno && estilos.interno)}>
+          <section key={b.clave} id={`editar-${b.clave}`} className={cn(estilos.bloque, 'scroll-mt-20', b.interno && estilos.interno)}>
             <div className="mb-3 flex flex-wrap items-center gap-1 text-sm text-[#5a5f61]">
               <select
                 aria-label="Tipo de bloque"
@@ -251,6 +266,7 @@ export default function InformePage() {
               onCambio={(c) => guardar(b.clave, c)}
               onMarcar={(filas) => guardar(b.clave, { filas })}
             />
+            <ObservacionesEquipo bloque={b.clave} items={items} guardar={guardar} />
           </section>
         ))}
 

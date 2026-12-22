@@ -27,14 +27,39 @@ const leer = (clave: string): Mensaje[] => {
   }
 }
 
+const claveCharla = (id: string) => `asistente:${id}`
+
+/** Para no dejar la charla en una computadora compartida. */
+export function olvidarCharla(id: string) {
+  try {
+    localStorage.removeItem(claveCharla(id))
+  } catch {
+    // Sin acceso al almacenamiento tampoco hay nada guardado.
+  }
+}
+
 export function Asistente({
   relevamientoId,
-  sinSubir,
+  charla = relevamientoId ?? '',
+  sinSubir = 0,
+  ruta = '/api/relevamiento/asistente',
+  titulo = 'Asistente del relevamiento',
+  descripcion = 'Responde con lo que está cargado, también lo interno. Es para el equipo, no para mostrarle al cliente.',
+  sugerencias = SUGERENCIAS,
+  boton,
 }: {
-  relevamientoId: string
-  sinSubir: number
+  relevamientoId?: string
+  /** Con qué nombre se guarda la charla en este navegador. */
+  charla?: string
+  sinSubir?: number
+  ruta?: string
+  titulo?: string
+  descripcion?: string
+  sugerencias?: string[]
+  /** Otro botón para abrirlo, en lugar del flotante. */
+  boton?: (abrir: () => void) => React.ReactNode
 }) {
-  const clave = `asistente:${relevamientoId}`
+  const clave = claveCharla(charla)
   const [abierto, setAbierto] = React.useState(false)
   const [mensajes, setMensajes] = React.useState<Mensaje[]>([])
   const [texto, setTexto] = React.useState('')
@@ -71,17 +96,17 @@ export function Asistente({
     const p = pregunta.trim()
     if (!p || escribiendo) return
     const antes = mensajes
-    const charla: Mensaje[] = [...antes, { rol: 'usuario', texto: p }]
-    setMensajes(charla)
+    const conPregunta: Mensaje[] = [...antes, { rol: 'usuario', texto: p }]
+    setMensajes(conPregunta)
     setTexto('')
     setEscribiendo(true)
     const control = new AbortController()
     corte.current = control
     let respuesta = ''
     try {
-      const enviar = charla.slice(-TOPE_MENSAJES)
+      const enviar = conPregunta.slice(-TOPE_MENSAJES)
       while (enviar[0].rol !== 'usuario') enviar.shift()
-      const r = await fetch('/api/relevamiento/asistente', {
+      const r = await fetch(ruta, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: relevamientoId, mensajes: enviar }),
@@ -98,7 +123,7 @@ export function Asistente({
         respuesta += value
         const l = lista.current
         const alFinal = !!l && l.scrollHeight - l.scrollTop - l.clientHeight < 80
-        setMensajes([...charla, { rol: 'asistente', texto: respuesta }])
+        setMensajes([...conPregunta, { rol: 'asistente', texto: respuesta }])
         // Si subió a releer, no se lo arrastra hacia abajo.
         if (alFinal) requestAnimationFrame(() => l.scrollTo({ top: l.scrollHeight }))
       }
@@ -114,7 +139,7 @@ export function Asistente({
         )
       }
     }
-    if (respuesta) guardar([...charla, { rol: 'asistente', texto: respuesta }])
+    if (respuesta) guardar([...conPregunta, { rol: 'asistente', texto: respuesta }])
     else {
       // Sin respuesta, la pregunta vuelve al cuadro para no reescribirla.
       setMensajes(antes)
@@ -127,23 +152,24 @@ export function Asistente({
 
   return (
     <>
-      <Button className="fixed right-4 bottom-4 z-40 h-11 shadow-lg print:hidden" onClick={abrir}>
-        <MessageCircle /> Preguntar
-      </Button>
+      {boton ? (
+        boton(abrir)
+      ) : (
+        <Button className="fixed right-4 bottom-4 z-40 h-11 shadow-lg print:hidden" onClick={abrir}>
+          <MessageCircle /> Preguntar
+        </Button>
+      )}
       <Sheet open={abierto} onOpenChange={setAbierto}>
         <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
           <SheetHeader className="border-b pr-12">
-            <SheetTitle>Asistente del relevamiento</SheetTitle>
-            <SheetDescription>
-              Responde con lo que está cargado, también lo interno. Es para el equipo, no para
-              mostrarle al cliente.
-            </SheetDescription>
+            <SheetTitle>{titulo}</SheetTitle>
+            <SheetDescription>{descripcion}</SheetDescription>
           </SheetHeader>
 
           <div ref={lista} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" aria-live="polite" aria-busy={escribiendo}>
             {mensajes.length === 0 ? (
               <div className="flex flex-col items-start gap-2">
-                {SUGERENCIAS.map((s) => (
+                {sugerencias.map((s) => (
                   <Button key={s} variant="outline" className="h-auto py-2 text-left whitespace-normal" onClick={() => preguntar(s)}>
                     {s}
                   </Button>
@@ -195,7 +221,7 @@ export function Asistente({
               <Textarea
                 autoFocus
                 aria-label="Tu pregunta"
-                placeholder="Preguntá sobre este relevamiento"
+                placeholder={relevamientoId ? 'Preguntá sobre este relevamiento' : 'Preguntá sobre el informe'}
                 className="max-h-40 min-h-11 flex-1 text-base sm:text-sm"
                 maxLength={8000}
                 value={texto}

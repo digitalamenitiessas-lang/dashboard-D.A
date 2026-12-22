@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 
 import { InformeCompartido } from '@/components/relevamiento/informe-compartido'
 import { RUTA_CAMBIAR_PASSWORD, esLector, needsPasswordChange } from '@/lib/auth'
-import type { Items } from '@/lib/relevamiento/datos'
+import { leerCompartido, leerObservaciones } from '@/lib/relevamiento/compartido'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -21,19 +21,14 @@ export default async function InformePage() {
   if (needsPasswordChange(user)) redirect(RUTA_CAMBIAR_PASSWORD)
   if (!esLector(user)) redirect('/')
 
-  const { data, error } = await supabase.rpc('informe_compartido')
-  if (error) console.error('[informe]', error)
-  const informe = data as {
-    nombre: string | null
-    cliente: string
-    bloques: { clave: string; datos: Items[string] }[]
-  } | null
-
+  const [informe, observaciones] = await Promise.all([leerCompartido(supabase), leerObservaciones(supabase)])
   return (
     <InformeCompartido
+      usuario={user.id}
       nombre={informe?.nombre ?? ''}
       cliente={informe?.cliente ?? ''}
-      items={Object.fromEntries((informe?.bloques ?? []).map((b) => [b.clave, b.datos]))}
+      bloques={informe?.bloques ?? []}
+      observaciones={observaciones}
     />
   )
 }

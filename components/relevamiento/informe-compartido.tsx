@@ -3,34 +3,45 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { LogOut, Printer } from 'lucide-react'
+import { LogOut, MessageCircle, Printer } from 'lucide-react'
 
+import { Asistente, olvidarCharla } from '@/components/relevamiento/asistente'
+import { ObservacionesLector } from '@/components/relevamiento/observaciones'
 import { Presentacion } from '@/components/relevamiento/presentacion'
 import { Button } from '@/components/ui/button'
-import type { Items } from '@/lib/relevamiento/datos'
-import { bloquesDe } from '@/lib/relevamiento/informes'
+import type { Observacion } from '@/lib/relevamiento/compartido'
+import type { Bloque } from '@/lib/relevamiento/informes'
 import { createClient } from '@/lib/supabase/client'
 
 const sinCambios = () => () => {}
+const SUGERENCIAS = [
+  '¿Qué hay que hacer antes del cierre de enero?',
+  'Explicame el circuito de un descuento en palabras simples.',
+  '¿Qué necesitan de nosotros para avanzar?',
+  '¿Qué está confirmado y qué falta confirmar?',
+]
 
 export function InformeCompartido({
+  usuario,
   nombre,
   cliente,
-  items,
+  bloques,
+  observaciones,
 }: {
+  usuario: string
   nombre: string
   cliente: string
-  items: Items
+  bloques: Bloque[]
+  /** null si no se pudieron leer: se oculta la parte de observaciones. */
+  observaciones: Observacion[] | null
 }) {
   const router = useRouter()
   // El portal necesita `document`, que en el servidor no existe.
   const enNavegador = React.useSyncExternalStore(sinCambios, () => true, () => false)
-  const bloques = React.useMemo(() => {
-    const id = Object.keys(items)[0]?.split(':')[1]
-    return id ? bloquesDe(items, id) : []
-  }, [items])
+  const [obs, setObs] = React.useState(observaciones)
 
   const salir = async () => {
+    olvidarCharla(usuario)
     await createClient().auth.signOut()
     router.replace('/login')
     router.refresh()
@@ -54,13 +65,32 @@ export function InformeCompartido({
   }
   if (!enNavegador) return <p className="p-6 text-sm text-muted-foreground">Cargando el informe…</p>
 
-  const boton = 'flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-white/15'
+  const boton = 'flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-white/15 sm:px-3'
   return createPortal(
     <Presentacion
       nombre={nombre}
       bloques={bloques}
+      debajo={
+        obs
+          ? (b) => (
+              <ObservacionesLector bloque={b.clave} lista={obs.filter((o) => o.bloque === b.clave)} onCambio={setObs} />
+            )
+          : undefined
+      }
       acciones={
         <>
+          <Asistente
+            charla={usuario}
+            ruta="/api/informe/asistente"
+            titulo="Preguntas sobre el informe"
+            descripcion="Responde con inteligencia artificial y solo con lo que dice este informe."
+            sugerencias={SUGERENCIAS}
+            boton={(abrir) => (
+              <button type="button" className={boton} onClick={abrir} aria-label="Preguntar">
+                <MessageCircle className="size-4" /> <span className="hidden sm:inline">Preguntar</span>
+              </button>
+            )}
+          />
           <button type="button" className={boton} onClick={imprimir} aria-label="Guardar en PDF">
             <Printer className="size-4" /> <span className="hidden sm:inline">PDF</span>
           </button>

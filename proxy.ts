@@ -117,8 +117,9 @@ export async function proxy(request: NextRequest) {
     return isPasswordRoute ? response : irA(RUTA_CAMBIAR_PASSWORD)
   }
 
-  // Una cuenta de cliente tiene una sola pantalla y ninguna API.
+  // Una cuenta de cliente tiene una sola pantalla y una sola API: el chat de su informe.
   if (esLector(user)) {
+    if (pathname === '/api/informe/asistente') return response
     if (esApi) return cortar(403, 'Esta cuenta solo puede ver el informe.')
     return esRuta(RUTA_INFORME) || isPasswordRoute ? response : irA(RUTA_INFORME)
   }
