@@ -225,9 +225,15 @@
     display: none !important;
   }
   #informe-presentacion {
+    page: informe;
     position: static;
     overflow: visible;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+}
+/* Los diagramas necesitan ancho: el informe sale apaisado, el resto del sistema no cambia. */
+@page informe {
+  size: A4 landscape;
+  margin: 12mm;
 }

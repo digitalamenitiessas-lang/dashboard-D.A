@@ -16,6 +16,7 @@ import { pedirJson, respuestaDeErrorIA } from '@/lib/ia/openrouter'
 import type { Items } from '@/lib/relevamiento/datos'
 import { armarInforme } from '@/lib/relevamiento/informe'
 import {
+  MODELO_INFORME,
   PEDIDO_GENERAL,
   SISTEMA_INFORME,
   esquemaBloque,
@@ -82,10 +83,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    const comun = { sistema: SISTEMA_INFORME, usuario: partes.join('\n\n'), temperatura: 0.3 }
+    const comun = { sistema: SISTEMA_INFORME, usuario: partes.join('\n\n'), modelo: MODELO_INFORME }
     const r =
       tipo === 'informe'
-        ? await pedirJson({ ...comun, esquema: esquemaInforme, nombre: 'informe', maxTokens: 14000 })
+        ? await pedirJson({ ...comun, esquema: esquemaInforme, nombre: 'informe', maxTokens: 40000 })
         : await pedirJson({ ...comun, esquema: esquemaBloque, nombre: 'bloque', maxTokens: 8000 })
     console.log(`[relevamiento/informe] ${r.modelo} · ${r.uso.entrada} in / ${r.uso.salida} out`)
     return NextResponse.json({ bloques: 'bloques' in r.datos ? r.datos.bloques : [r.datos] })

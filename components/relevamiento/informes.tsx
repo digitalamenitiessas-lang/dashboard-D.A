@@ -3,7 +3,7 @@
 import * as React from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronRight, FilePlus2, LoaderCircle, Sparkles } from 'lucide-react'
+import { ChevronRight, FilePlus2, LoaderCircle, Sparkles, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import type { Datos, Items } from '@/lib/relevamiento/datos'
 import {
   claveBloqueNuevo,
   claveInforme,
+  deArchivo,
   desdeLoRelevado,
   informes,
   type Contenido,
@@ -52,10 +53,12 @@ export function VistaInformes({
   const [generando, setGenerando] = React.useState(false)
   const lista = informes(items)
 
-  const crear = (bloques: Contenido[]) => {
+  const archivo = React.useRef<HTMLInputElement>(null)
+
+  const crear = (bloques: Contenido[], nombre = `Informe ${lista.length + 1}`) => {
     const idInforme = crypto.randomUUID()
     guardar(claveInforme(idInforme), {
-      nombre: `Informe ${lista.length + 1}`,
+      nombre,
       creado: new Date().toISOString(),
     })
     bloques.forEach((b, i) => guardar(claveBloqueNuevo(idInforme), { ...b, orden: i + 1 }))
@@ -94,13 +97,31 @@ export function VistaInformes({
         >
           <FilePlus2 /> Armar con lo cargado
         </Button>
+        <Button variant="outline" disabled={generando} onClick={() => archivo.current?.click()}>
+          <Upload /> Importar
+        </Button>
+        <input
+          ref={archivo}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          aria-label="Archivo de informe"
+          onChange={async (e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (!f) return
+            const informe = deArchivo(await f.text())
+            if (informe) crear(informe.bloques, informe.nombre)
+            else toast.error('Ese archivo no es una copia de un informe.')
+          }}
+        />
       </div>
       <p className="text-sm text-muted-foreground" role="status">
         {generando
-          ? 'Puede tardar un par de minutos. No cierres la pestaña.'
+          ? 'Puede tardar varios minutos. No cierres la pestaña.'
           : sinSubir > 0
             ? 'Hay cambios sin subir: esperá a que diga «Guardado» para usar la IA.'
-            : '«Armar con lo cargado» es instantáneo y copia los registros tal como están. Los hallazgos y pendientes quedan internos hasta que los revises.'}
+            : '«Armar con lo cargado» es instantáneo y copia los registros tal como están. Los hallazgos, el plan y las fuentes quedan internos hasta que los revises.'}
       </p>
 
       {lista.length ? (

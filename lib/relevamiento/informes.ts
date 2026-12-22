@@ -22,9 +22,18 @@ import { esquemaPlan } from './plan'
 export * from './informes-ia'
 
 export type Contenido = Omit<z.infer<typeof esquemaBloque>, 'filas'> & { filas: Fila[] }
+export const BLOQUE_VACIO: Contenido = {
+  tipo: 'texto',
+  seccion: '',
+  titulo: '',
+  texto: '',
+  columnas: [],
+  filas: [],
+  interno: false,
+}
 export type Bloque = Contenido & { clave: string; orden: number }
 
-export const FILA_VACIA: Fila = { titulo: '', detalle: '', extra: '', nivel: 'ninguno' }
+export const FILA_VACIA: Fila = { titulo: '', detalle: '', extra: '', nivel: 'ninguno', grupo: '', estado: 'pendiente', fuente: '' }
 
 export const claveInforme = (id: string) => `i:${id}`
 export const claveBloqueNuevo = (idInforme: string) => `i:${idInforme}:${crypto.randomUUID()}`
@@ -46,6 +55,8 @@ function leerBloque(clave: string, d: Datos): Bloque {
     clave,
     orden: typeof d.orden === 'number' ? d.orden : 0,
     tipo: VALORES.includes(d.tipo as TipoBloque) ? (d.tipo as TipoBloque) : 'texto',
+    seccion: typeof d.seccion === 'string' ? d.seccion : '',
+    columnas: Array.isArray(d.columnas) ? d.columnas.filter((c) => typeof c === 'string') : [],
     titulo: typeof d.titulo === 'string' ? d.titulo : '',
     texto: typeof d.texto === 'string' ? d.texto : '',
     interno: d.interno === true,
@@ -74,6 +85,37 @@ export function numero(texto: string): number {
   return Number.isFinite(n) ? Math.max(0, n) : 0
 }
 
+/** Las fechas «dd/mm/aaaa» de un texto, como días. Una sola es un hito. */
+export function fechas(texto: string): number[] {
+  return [...texto.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)]
+    .map(([, d, m, a]) => Date.UTC(+a, +m - 1, +d) / 86_400_000)
+    .sort((x, y) => x - y)
+}
+
+/** Un informe como archivo, para llevarlo a otro relevamiento o guardar una copia. */
+export const aArchivo = (nombre: string, bloques: Bloque[]) =>
+  JSON.stringify(
+    { nombre, bloques: bloques.map(({ clave: _clave, orden: _orden, ...b }) => b) },
+    null,
+    2,
+  )
+
+export function deArchivo(texto: string): { nombre: string; bloques: Contenido[] } | null {
+  try {
+    const j = JSON.parse(texto) as { nombre?: unknown; bloques?: unknown }
+    if (!Array.isArray(j.bloques) || !j.bloques.length) return null
+    return {
+      nombre: str(j.nombre) || 'Informe',
+      bloques: j.bloques.map((b) => {
+        const { clave: _clave, orden: _orden, ...c } = leerBloque('', (b ?? {}) as Datos)
+        return c
+      }),
+    }
+  } catch {
+    return null
+  }
+}
+
 const fila = (f: Partial<Fila>): Fila => ({ ...FILA_VACIA, ...f })
 
 /** Un informe armado con lo ya cargado, sin IA: sale al instante y no inventa nada. */
@@ -85,6 +127,7 @@ export function desdeLoRelevado(items: Items, titulo: string): Contenido[] {
       detalle: str(datos.detalle),
       extra: str(datos.idea),
       nivel: nivel === 'alta' || nivel === 'media' || nivel === 'baja' ? nivel : 'ninguno',
+      fuente: str(datos.evidencia),
     })
   })
   const peso = { alta: 0, media: 1, baja: 2, ninguno: 3 }
@@ -111,7 +154,19 @@ export function desdeLoRelevado(items: Items, titulo: string): Contenido[] {
     .map((p) => fila({ titulo: p.texto }))
   const plan = esquemaPlan.safeParse(items.plan?.plan)
 
-  const bloques: Contenido[] = [
+  const modos: Record<string, string> = { Manual: 'Manual', Semi: 'Asistido', Automático: 'Automático' }
+  const automatizables = renglones(items, 'pasos')
+    .filter(({ datos }) => modos[str(datos.modo)])
+    .map(({ datos }) => fila({ titulo: str(datos.paso), grupo: modos[str(datos.modo)] }))
+  // Cuántas respuestas se apoyan en cada fuente.
+  const usos = new Map<string, number>()
+  for (const [clave, d] of Object.entries(items)) {
+    if (!clave.startsWith('p:')) continue
+    for (const f of str(d.fuente).split(' · ')) if (f.trim()) usos.set(f.trim(), (usos.get(f.trim()) ?? 0) + 1)
+  }
+  const fuentes = [...usos].sort((a, b) => b[1] - a[1])
+
+  const bloques: Partial<Contenido>[] = [
     { tipo: 'texto', titulo, texto: plan.success ? plan.data.resumen : '', filas: [], interno: false },
     {
       tipo: 'cifras',
@@ -154,8 +209,23 @@ export function desdeLoRelevado(items: Items, titulo: string): Contenido[] {
     )
   }
   bloques.push(
+    {
+      tipo: 'plan',
+      titulo: 'Plan de acción',
+      filas: pendientes.map((p) => fila({ titulo: p.titulo, extra: p.detalle, grupo: 'Relevar' })),
+      interno: true,
+    },
+    { tipo: 'automatizar', titulo: 'Qué tan automático es cada paso', filas: automatizables },
+    {
+      tipo: 'fuentes',
+      titulo: 'De dónde sale la información',
+      filas: fuentes.map(([f, n]) => fila({ titulo: f, detalle: `Respalda ${n} ${n === 1 ? 'respuesta' : 'respuestas'}` })),
+      interno: true,
+    },
     { tipo: 'lista', titulo: 'Qué hace falta para avanzar', texto: '', filas: pendientes, interno: true },
     { tipo: 'lista', titulo: 'Preguntas sin cerrar', texto: '', filas: abiertas, interno: true },
   )
-  return bloques.filter((b, i) => i === 0 || b.filas.length > 0)
+  return bloques
+    .map((b) => ({ ...BLOQUE_VACIO, ...b }))
+    .filter((b, i) => i === 0 || b.filas.length > 0)
 }

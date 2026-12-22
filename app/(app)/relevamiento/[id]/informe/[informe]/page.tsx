@@ -8,6 +8,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  Download,
   EyeOff,
   LoaderCircle,
   Plus,
@@ -27,8 +28,10 @@ import { Papel, VistaBloque, estilos } from '@/components/relevamiento/papel'
 import { Sync } from '@/components/relevamiento/sync'
 import { useRelevamiento } from '@/lib/relevamiento/datos'
 import {
+  BLOQUE_VACIO,
   FILA_VACIA,
   TIPOS,
+  aArchivo,
   bloquesDe,
   claveBloqueNuevo,
   claveInforme,
@@ -38,13 +41,7 @@ import {
 } from '@/lib/relevamiento/informes'
 import { cn } from '@/lib/utils'
 
-const contenidoDe = ({ tipo, titulo, texto, filas, interno }: Bloque): Contenido => ({
-  tipo,
-  titulo,
-  texto,
-  filas,
-  interno,
-})
+const contenidoDe = ({ clave: _clave, orden: _orden, ...c }: Bloque): Contenido => c
 
 export default function InformePage() {
   const { id, informe } = useParams<{ id: string; informe: string }>()
@@ -52,6 +49,7 @@ export default function InformePage() {
   const { relevamiento, items, guardar, estado, error, cantPendientes } = useRelevamiento(id)
   const [presentando, setPresentando] = React.useState(false)
   const [imprimir, setImprimir] = React.useState(false)
+  const [conFuentes, setConFuentes] = React.useState(true)
   /** Dónde está abierto el pedido a la IA: la clave de un bloque, o 'nuevo'. */
   const [ia, setIa] = React.useState<string | null>(null)
 
@@ -141,6 +139,24 @@ export default function InformePage() {
           <Trash2 />
         </Button>
         <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Descargar una copia"
+          title="Descargar una copia, para importarla en otro relevamiento"
+          onClick={() => {
+            const url = URL.createObjectURL(
+              new Blob([aArchivo(nombre, bloques)], { type: 'application/json' }),
+            )
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `${nombre || 'informe'}.json`
+            a.click()
+            URL.revokeObjectURL(url)
+          }}
+        >
+          <Download />
+        </Button>
+        <Button
           variant="outline"
           onClick={() => {
             setPresentando(true)
@@ -162,10 +178,10 @@ export default function InformePage() {
       <Papel className="rounded-xl">
         {bloques.map((b, i) => (
           <section key={b.clave} className={cn(estilos.bloque, b.interno && estilos.interno)}>
-            <div className="mb-3 flex flex-wrap items-center gap-1 text-sm text-[#55645c]">
+            <div className="mb-3 flex flex-wrap items-center gap-1 text-sm text-[#5a5f61]">
               <select
                 aria-label="Tipo de bloque"
-                className="h-8 rounded-md border border-[#d5dfd8] bg-white px-2"
+                className="h-8 rounded-md border border-[#d9dddd] bg-white px-2"
                 value={b.tipo}
                 onChange={(e) => guardar(b.clave, { tipo: e.target.value })}
               >
@@ -175,6 +191,14 @@ export default function InformePage() {
                   </option>
                 ))}
               </select>
+              <input
+                aria-label="Sección que empieza acá"
+                title="Si este bloque abre una sección, su nombre. Arma el índice de la presentación."
+                placeholder="Sección"
+                className="h-8 w-32 rounded-md border border-[#d9dddd] bg-white px-2 placeholder:text-[#858d8f]"
+                value={b.seccion}
+                onChange={(e) => guardar(b.clave, { seccion: e.target.value })}
+              />
               <BotonHoja onClick={() => setIa(ia === b.clave ? null : b.clave)} activo={ia === b.clave}>
                 <Sparkles /> Refinar con IA
               </BotonHoja>
@@ -227,7 +251,7 @@ export default function InformePage() {
           </section>
         ))}
 
-        <div className="mt-6 border-t border-[#d5dfd8] pt-5">
+        <div className="mt-6 border-t border-[#d9dddd] pt-5">
           <p className="mb-2 font-bold">Agregar</p>
           <div className="flex flex-wrap gap-2">
             <BotonHoja onClick={() => setIa(ia === 'nuevo' ? null : 'nuevo')} activo={ia === 'nuevo'} borde>
@@ -269,19 +293,45 @@ export default function InformePage() {
               aria-label={nombre}
               className="fixed inset-0 z-50 overflow-y-auto bg-white"
             >
-              <button
-                type="button"
-                autoFocus
-                aria-label="Salir de la presentación"
-                title="Salir (Esc)"
-                onClick={() => setPresentando(false)}
-                className="fixed top-3 right-3 z-10 rounded-full border border-[#d5dfd8] bg-white p-2 text-[#55645c] hover:text-[#14211b] print:hidden"
-              >
-                <X className="size-5" />
-              </button>
-              <Papel>
+              <div className="sticky top-0 z-10 flex items-center gap-1 bg-[#141414] px-3 py-2 text-sm text-white print:hidden">
+                <nav aria-label="Secciones" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+                  {visibles
+                    .filter((b) => b.seccion)
+                    .map((b) => (
+                      <button
+                        key={b.clave}
+                        type="button"
+                        className="shrink-0 rounded-md px-3 py-1.5 hover:bg-white/15"
+                        onClick={() =>
+                          document.getElementById(b.clave)?.scrollIntoView({ behavior: 'smooth' })
+                        }
+                      >
+                        {b.seccion}
+                      </button>
+                    ))}
+                </nav>
+                <button
+                  type="button"
+                  aria-pressed={conFuentes}
+                  className="shrink-0 rounded-md px-3 py-1.5 hover:bg-white/15"
+                  onClick={() => setConFuentes(!conFuentes)}
+                >
+                  {conFuentes ? 'Ocultar fuentes' : 'Ver fuentes'}
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  aria-label="Salir de la presentación"
+                  title="Salir (Esc)"
+                  onClick={() => setPresentando(false)}
+                  className="shrink-0 rounded-md p-1.5 hover:bg-white/15"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+              <Papel className={conFuentes ? undefined : estilos.sinFuentes}>
                 {visibles.map((b, i) => (
-                  <section key={b.clave} className={estilos.bloque}>
+                  <section key={b.clave} id={b.clave} className={cn(estilos.bloque, 'scroll-mt-12')}>
                     <VistaBloque
                       bloque={b}
                       portada={i === 0}
@@ -299,10 +349,8 @@ export default function InformePage() {
 }
 
 const bloqueVacio = (tipo: TipoBloque): Contenido => ({
+  ...BLOQUE_VACIO,
   tipo,
-  titulo: '',
-  texto: '',
-  interno: false,
   filas: tipo === 'texto' ? [] : [{ ...FILA_VACIA }, { ...FILA_VACIA }],
 })
 
@@ -330,9 +378,9 @@ function BotonHoja({
       aria-label={titulo}
       aria-pressed={activo}
       className={cn(
-        'inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-[#55645c] hover:bg-[#eaf3ed] hover:text-[#14211b] disabled:opacity-30 [&_svg]:size-4',
-        borde && 'border border-[#d5dfd8] bg-white',
-        activo && 'bg-[#dff3e7] text-[#14211b]',
+        'inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-[#5a5f61] hover:bg-[#eaf4f5] hover:text-[#141414] disabled:opacity-30 [&_svg]:size-4',
+        borde && 'border border-[#d9dddd] bg-white',
+        activo && 'bg-[#dff1f3] text-[#141414]',
       )}
     >
       {children}
@@ -378,10 +426,10 @@ function PedidoIA({
   }
 
   return (
-    <div className="mb-5 rounded-xl border border-[#a9d9bf] bg-[#f3faf6] p-4">
+    <div className="mb-5 rounded-xl border border-[#9fd3da] bg-[#f1f9fa] p-4">
       {propuesta ? (
         <div className="mb-4 rounded-lg bg-white p-4">
-          <p className="mb-2 text-sm text-[#55645c]">
+          <p className="mb-2 text-sm text-[#5a5f61]">
             Propuesta de la IA. Revisá los datos antes de usarla.
             {propuesta.interno ? ' La marcó como interna.' : ''}
           </p>
@@ -390,7 +438,7 @@ function PedidoIA({
       ) : null}
       <Textarea
         autoFocus
-        className="border-[#d5dfd8] bg-white text-[#14211b] dark:bg-white"
+        className="border-[#d9dddd] bg-white text-[#141414] dark:bg-white"
         aria-label="Qué querés que haga la IA"
         placeholder={
           propuesta
