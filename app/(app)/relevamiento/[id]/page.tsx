@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { PageHeader } from '@/components/shared/page-header'
+import { Asistente } from '@/components/relevamiento/asistente'
 import { VistaAudios } from '@/components/relevamiento/audios'
 import { VistaInformes } from '@/components/relevamiento/informes'
 import { VistaPlan, planDe } from '@/components/relevamiento/plan'
@@ -102,6 +103,8 @@ export default function RelevamientoPage() {
       >
         <ArrowLeft className="size-4" /> Relevamientos
       </Link>
+
+      <Asistente relevamientoId={id} sinSubir={cantPendientes} />
 
       <PageHeader title={titulo} description={relevamiento?.cliente || undefined}>
         <Sync estado={estado} pendientes={cantPendientes} />

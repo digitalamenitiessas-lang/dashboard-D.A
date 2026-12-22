@@ -23,6 +23,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Asistente } from '@/components/relevamiento/asistente'
 import { pedirBloques } from '@/components/relevamiento/informes'
 import { Papel, VistaBloque, estilos } from '@/components/relevamiento/papel'
 import { Sync } from '@/components/relevamiento/sync'
@@ -174,6 +175,8 @@ export default function InformePage() {
           No se está guardando en la base. Lo que escribas queda en este navegador. Detalle: {error}
         </p>
       ) : null}
+
+      <Asistente relevamientoId={id} sinSubir={cantPendientes} />
 
       <Papel className="rounded-xl">
         {bloques.map((b, i) => (
