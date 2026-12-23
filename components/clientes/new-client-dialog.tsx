@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useStore } from '@/lib/store'
 import { TelefonoInput } from '@/components/shared/telefono-input'
 import { PAIS_POR_DEFECTO, normalizarTelefono } from '@/lib/telefono'
+import { mailsValidos } from '@/lib/mail/direcciones'
 
 export function NewClientDialog() {
   const { addClient } = useStore()
@@ -57,6 +58,13 @@ export function NewClientDialog() {
           ? 'Revisá el teléfono: no se pudo interpretar'
           : 'El teléfono es obligatorio',
       )
+      return
+    }
+    // Vacío está bien; mal escrito no, porque es adonde salen los recibos.
+    if (email.trim() && !mailsValidos(email)) {
+      toast.error('Revisá el correo: está mal escrito', {
+        description: 'Para varias direcciones, separalas con coma.',
+      })
       return
     }
     if (saving) return
@@ -127,6 +135,7 @@ export function NewClientDialog() {
               <Input
                 id="nc-email"
                 type="email"
+                multiple
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="contacto@empresa.com"

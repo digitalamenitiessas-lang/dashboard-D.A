@@ -34,6 +34,11 @@ import {
 } from '@/lib/facturas'
 import type { Currency, PaymentMethod } from '@/lib/types'
 import { MONEDA_DE_LA_PLATA, nombreMoneda } from '@/lib/monedas'
+import {
+  EnvioReciboField,
+  despacharRecibo,
+  useEnvioRecibo,
+} from '@/components/mail/envio-recibo'
 
 const methods: PaymentMethod[] = [
   'Transferencia',
@@ -59,8 +64,16 @@ export function AddPaymentDialog({
    */
   onCobrarMantenimiento?: () => void
 }) {
-  const { projects, accounts, payments, facturas, facturasReady, addPayment } =
-    useStore()
+  const {
+    projects,
+    accounts,
+    payments,
+    facturas,
+    facturasReady,
+    clients,
+    addPayment,
+    updateClient,
+  } = useStore()
   const [projectId, setProjectId] = React.useState(defaultProjectId ?? '')
   const [concept, setConcept] = React.useState('')
   const [amount, setAmount] = React.useState('')
@@ -88,6 +101,14 @@ export function AddPaymentDialog({
   }, [open, defaultProjectId])
 
   const facturaElegida = facturas.find((f) => f.id === facturaId) ?? null
+
+  // A quién va el recibo: el cliente de la factura si se eligió una, si no
+  // el del proyecto. La misma regla que usa la base al emitirlo.
+  const clienteDelCobro =
+    clients.find(
+      (c) => c.id === (facturaElegida?.clienteId || project?.clientId),
+    ) ?? null
+  const envio = useEnvioRecibo(clienteDelCobro)
 
   // El aviso aparece si el concepto suena a cuota, en un proyecto con plan.
   const pareceMantenimiento =
@@ -211,7 +232,7 @@ export function AddPaymentDialog({
   async function submit() {
     if (!valid || saving) return
     setSaving(true)
-    const ok = await addPayment({
+    const nuevoId = await addPayment({
       projectId,
       concept: concept.trim(),
       amount: Number(amount),
@@ -225,7 +246,9 @@ export function AddPaymentDialog({
       accountId: accountId || null,
     })
     setSaving(false)
-    if (!ok) return // el store ya explicó el error con un toast rojo
+    if (!nuevoId) return // el store ya explicó el error con un toast rojo
+    // Sin await: el diálogo cierra ya, y el mail sale con su propio toast.
+    void despacharRecibo(envio, { kind: 'payment', id: nuevoId }, updateClient)
     setConcept('')
     setAmount('')
     setApplied('')
@@ -443,12 +466,13 @@ export function AddPaymentDialog({
               placeholder="N° de factura o referencia"
             />
           </Field>
+          {project ? <EnvioReciboField envio={envio} /> : null}
         </FieldGroup>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={() => void submit()} disabled={saving || !valid}>
+          <Button onClick={() => void submit()} disabled={saving || !valid || !envio.nuevoValido}>
             {saving ? 'Registrando...' : 'Registrar'}
           </Button>
         </DialogFooter>

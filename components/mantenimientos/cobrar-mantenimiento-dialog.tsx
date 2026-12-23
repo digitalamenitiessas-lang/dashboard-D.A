@@ -27,6 +27,11 @@ import {
 import { sugerenciaParaCobro, useCotizacion } from '@/lib/cotizacion'
 import { MONEDA_DE_LA_PLATA, nombreMoneda } from '@/lib/monedas'
 import { formatDate, formatMoney, todayIso } from '@/lib/format'
+import {
+  EnvioReciboField,
+  despacharRecibo,
+  useEnvioRecibo,
+} from '@/components/mail/envio-recibo'
 import type {
   Currency,
   MaintenanceCharge,
@@ -82,6 +87,8 @@ export function CobrarMantenimientoDialog({
     cobrarMantenimiento,
     imputarPagoAlMes,
     pasarCobroDeMantenimiento,
+    clients,
+    updateClient,
   } = useStore()
 
   // ---- De dónde sale la plata ------------------------------------------
@@ -119,6 +126,13 @@ export function CobrarMantenimientoDialog({
   const [projectIdElegido, setProjectIdElegido] = React.useState('')
   const projectId = fijo ?? projectIdElegido
   const project = projects.find((p) => p.id === projectId)
+  // Sólo un cobro nuevo ofrece mandar el recibo: ordenar uno viejo no es
+  // un pago que el cliente acabe de hacer.
+  const envio = useEnvioRecibo(
+    origen.tipo === 'nuevo'
+      ? (clients.find((c) => c.id === project?.clientId) ?? null)
+      : null,
+  )
 
   // ---- Qué mes paga ----------------------------------------------------
   // Al pasar un cobro viejo, ese cobro no cuenta: si no, el mes que hoy tapa
@@ -224,7 +238,7 @@ export function CobrarMantenimientoDialog({
     const aplicado = otraMoneda ? Number(salda) : null
     let ok = false
     if (origen.tipo === 'nuevo') {
-      ok = await cobrarMantenimiento(project, mes, {
+      const nuevoId = await cobrarMantenimiento(project, mes, {
         amount: Number(importe),
         currency,
         appliedAmount: aplicado,
@@ -234,6 +248,10 @@ export function CobrarMantenimientoDialog({
         notes: '',
         accountId: accountId || null,
       })
+      ok = !!nuevoId
+      if (nuevoId) {
+        void despacharRecibo(envio, { kind: 'payment', id: nuevoId }, updateClient)
+      }
     } else if (origen.tipo === 'cobro-viejo') {
       ok = await pasarCobroDeMantenimiento(origen.charge, project, mes, aplicado)
     } else {
@@ -244,7 +262,7 @@ export function CobrarMantenimientoDialog({
     toast.success(
       origen.tipo === 'nuevo' ? 'Mantenimiento cobrado' : 'Cobro ordenado',
       {
-        description: `${project.name} · ${nombreDelPeriodo(mes.periodo)}. El recibo sale desde Cobros.`,
+        description: `${project.name} · ${nombreDelPeriodo(mes.periodo)}. ${envio.vaAMandar ? 'El recibo sale por mail.' : 'El recibo sale desde Cobros.'}`,
       },
     )
     onOpenChange(false)
@@ -407,6 +425,7 @@ export function CobrarMantenimientoDialog({
                   placeholder="N° de operación o referencia"
                 />
               </Field>
+              {project ? <EnvioReciboField envio={envio} /> : null}
             </>
           ) : null}
         </FieldGroup>
@@ -414,7 +433,7 @@ export function CobrarMantenimientoDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={() => void submit()} disabled={saving || !valid}>
+          <Button onClick={() => void submit()} disabled={saving || !valid || !envio.nuevoValido}>
             {saving
               ? 'Guardando...'
               : origen.tipo === 'nuevo'

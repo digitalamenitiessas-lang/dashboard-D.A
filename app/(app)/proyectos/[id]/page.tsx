@@ -46,6 +46,7 @@ import { FacturasProyecto } from '@/components/facturas/facturas-proyecto'
 import { EditMaintenanceDialog } from '@/components/mantenimientos/maintenance-dialogs'
 import { NewNoteDialog } from '@/components/notas/new-note-dialog'
 import { WhatsappButton } from '@/components/shared/whatsapp-button'
+import { MensajeMailButton } from '@/components/mail/mensaje-mail-button'
 import { mensajeCobroProyecto } from '@/lib/mensajes'
 import { NewTicketDialog } from '@/components/tickets/new-ticket-dialog'
 import { ResolveTicketDialog } from '@/components/tickets/resolve-ticket-dialog'
@@ -369,6 +370,22 @@ export default function ProjectDetailPage() {
                         ? 'WhatsApp'
                         : `Reclamar ${formatMoneyByCurrency(fin.pendingByCurrency)}`
                     }
+                  />
+                </InfoRow>
+              ) : null}
+              {client ? (
+                <InfoRow label="Por mail">
+                  <MensajeMailButton
+                    client={client}
+                    projectId={project.id}
+                    asunto={`${project.name} · Digital Amenities`}
+                    mensaje={mensajeCobroProyecto(
+                      client.contactPerson || project.contactPerson,
+                      project.name,
+                      fin.pendingByCurrency,
+                    )}
+                    tipo={isEmptyMoney(fin.pendingByCurrency) ? 'mensaje' : 'recordatorio'}
+                    label={isEmptyMoney(fin.pendingByCurrency) ? 'Mail' : 'Reclamar por mail'}
                   />
                 </InfoRow>
               ) : null}

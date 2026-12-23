@@ -24,6 +24,8 @@ import { PageHeader } from '@/components/shared/page-header'
 import { StatCard } from '@/components/shared/stat-card'
 import { StatusChip } from '@/components/shared/status-chip'
 import { WhatsappButton } from '@/components/shared/whatsapp-button'
+import { MensajeMailButton } from '@/components/mail/mensaje-mail-button'
+import { MailsDelCliente } from '@/components/mail/mails-del-cliente'
 import { DetailCard, InfoRow } from '@/components/proyectos/detail-parts'
 import { FacturasCliente } from '@/components/facturas/facturas-card'
 import { EditClientDialog } from '@/components/clientes/edit-client-dialog'
@@ -110,6 +112,13 @@ export default function ClienteDetallePage() {
               }
             />
           ) : null}
+          <MensajeMailButton
+            client={client}
+            asunto="Estado de cuenta · Digital Amenities"
+            mensaje={mensajeCobroCliente(client.contactPerson, pending)}
+            tipo={isEmptyMoney(pending) ? 'mensaje' : 'recordatorio'}
+            label={isEmptyMoney(pending) ? 'Mail' : 'Reclamar por mail'}
+          />
           <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
             <Pencil data-icon="inline-start" />
             Editar
@@ -171,7 +180,9 @@ export default function ClienteDetallePage() {
                 {client.email}
               </a>
             ) : (
-              '—'
+              <span className="text-amber-300">
+                Falta cargarlo: sin mail no le llegan los recibos
+              </span>
             )}
           </InfoRow>
           {client.notes ? (
@@ -253,6 +264,8 @@ export default function ClienteDetallePage() {
       </DetailCard>
 
       <FacturasCliente client={client} />
+
+      <MailsDelCliente clientId={client.id} />
 
       {editOpen ? (
         <EditClientDialog

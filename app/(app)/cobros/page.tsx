@@ -38,6 +38,8 @@ import { StatCard } from '@/components/shared/stat-card'
 import { AddPaymentDialog } from '@/components/cobros/add-payment-dialog'
 import { EditPaymentDialog } from '@/components/cobros/edit-payment-dialog'
 import { ReciboButton } from '@/components/cobros/recibo-button'
+import { MailDelCobro } from '@/components/mail/mail-recibo-button'
+import { useMailsEnviados } from '@/lib/mail/cliente'
 import { CobrosParaRevisar } from '@/components/cobros/cobros-para-revisar'
 import { CobrarMantenimientoDialog } from '@/components/mantenimientos/cobrar-mantenimiento-dialog'
 import { useStore } from '@/lib/store'
@@ -81,6 +83,8 @@ const currentMonth = () => new Date().toISOString().slice(0, 7)
 export default function CobrosPage() {
   const { dinero, enDolares } = usePesos()
   const { projects, payments, maintenanceCharges, facturas } = useStore()
+  // Una sola carga para toda la tabla: la marca «enviado» de cada recibo.
+  const { mails } = useMailsEnviados()
   const [cobrarOpen, setCobrarOpen] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [kindFilter, setKindFilter] = React.useState('todos')
@@ -364,6 +368,12 @@ export default function CobrosPage() {
                         <ReciboButton
                           cobro={{ kind: row.kind, id: row.sourceId }}
                           concepto={`${row.concept} · ${projectName(row.projectId)}`}
+                        />
+                        <MailDelCobro
+                          cobro={{ kind: row.kind, id: row.sourceId }}
+                          projectId={row.projectId}
+                          facturaId={row.payment?.facturaId}
+                          mails={mails}
                         />
                         {payment ? (
                           <>

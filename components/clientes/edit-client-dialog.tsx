@@ -18,6 +18,7 @@ import { useStore } from '@/lib/store'
 import { TelefonoInput } from '@/components/shared/telefono-input'
 import { PAIS_POR_DEFECTO, normalizarTelefono } from '@/lib/telefono'
 import type { Client } from '@/lib/types'
+import { mailsValidos } from '@/lib/mail/direcciones'
 
 export function EditClientDialog({
   client,
@@ -53,6 +54,13 @@ export function EditClientDialog({
           ? 'Revisá el teléfono: no se pudo interpretar'
           : 'El teléfono es obligatorio',
       )
+      return
+    }
+    // Vacío está bien; mal escrito no, porque es adonde salen los recibos.
+    if (email.trim() && !mailsValidos(email)) {
+      toast.error('Revisá el correo: está mal escrito', {
+        description: 'Para varias direcciones, separalas con coma.',
+      })
       return
     }
     if (saving) return
@@ -111,6 +119,7 @@ export function EditClientDialog({
               <Input
                 id="ec-email"
                 type="email"
+                multiple
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />

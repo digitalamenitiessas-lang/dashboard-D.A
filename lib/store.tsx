@@ -249,7 +249,8 @@ interface StoreValue {
   deleteInfraCost: (projectId: string, costId: string) => Promise<boolean>
 
   // payments
-  addPayment: (payment: Omit<Payment, 'id'>) => Promise<boolean>
+  /** Devuelve el id del pago nuevo, o null si falló. */
+  addPayment: (payment: Omit<Payment, 'id'>) => Promise<string | null>
   updatePayment: (id: string, patch: Partial<Payment>) => Promise<boolean>
   deletePayment: (id: string) => Promise<boolean>
 
@@ -386,7 +387,7 @@ interface StoreValue {
     project: Project,
     mes: MesDeMantenimiento,
     pago: Omit<Payment, 'id' | 'projectId' | 'facturaId' | 'concept'>,
-  ) => Promise<boolean>
+  ) => Promise<string | null>
   /** Un pago suelto que era del mantenimiento, imputado a su mes. */
   imputarPagoAlMes: (
     payment: Payment,
@@ -998,10 +999,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           type: 'pago',
           message: `Pago registrado: ${payment.concept} en ${project?.name ?? ''}`,
         })
-        return true
+        return data.id as string
       } catch (e) {
         fail('registrar el pago', e)
-        return false
+        return null
       }
     },
     [supabase, projects, logActivity, fail],
@@ -2324,10 +2325,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         })
         await recalcularUltimoCobro(project.id)
         await reloadProject(project.id)
-        return true
+        return data.id as string
       } catch (e) {
         fail('cobrar el mantenimiento', e)
-        return false
+        return null
       }
     },
     [supabase, facturaDelMes, logActivity, recalcularUltimoCobro, reloadProject, fail],

@@ -43,6 +43,9 @@ import { CobrosParaRevisar } from '@/components/cobros/cobros-para-revisar'
 import { EditPaymentDialog } from '@/components/cobros/edit-payment-dialog'
 import { WhatsappButton } from '@/components/shared/whatsapp-button'
 import { ReciboButton } from '@/components/cobros/recibo-button'
+import { MailDelCobro } from '@/components/mail/mail-recibo-button'
+import { MensajeMailButton } from '@/components/mail/mensaje-mail-button'
+import { useMailsEnviados } from '@/lib/mail/cliente'
 import { mensajeMantenimientoVencido } from '@/lib/mensajes'
 import { useStore } from '@/lib/store'
 import {
@@ -98,6 +101,7 @@ export default function MantenimientosPage() {
   const { dinero, enDolares } = usePesos()
   const { projects, clients, maintenanceCharges, facturas, payments } =
     useStore()
+  const { mails } = useMailsEnviados()
   const [activateTarget, setActivateTarget] = React.useState<Project | null>(null)
   const [collectTarget, setCollectTarget] = React.useState<Project | null>(null)
   const [paymentTarget, setPaymentTarget] = React.useState<Payment | null>(null)
@@ -406,6 +410,21 @@ export default function MantenimientosPage() {
                           label="Reclamar"
                         />
                       ) : null}
+                      {late && cliente ? (
+                        <MensajeMailButton
+                          client={cliente}
+                          projectId={project.id}
+                          asunto={`Mantenimiento de ${project.name}`}
+                          mensaje={mensajeMantenimientoVencido(
+                            cliente.contactPerson || project.contactPerson,
+                            project.name,
+                            overdue.length,
+                            overdue[0],
+                            overdueTotal,
+                          )}
+                          label="Reclamar por mail"
+                        />
+                      ) : null}
                       <Button
                         size="sm"
                         variant="outline"
@@ -563,7 +582,7 @@ export default function MantenimientosPage() {
                   {/* La fila entera abre «Corregir cobro»: el click del
                       recibo no tiene que llegar hasta ahí. */}
                   <TableCell stickyRight onClick={(e) => e.stopPropagation()}>
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-2">
                       <ReciboButton
                         cobro={
                           cobro.payment
@@ -571,6 +590,16 @@ export default function MantenimientosPage() {
                             : { kind: 'maintenance', id: cobro.charge!.id }
                         }
                         concepto={`Mantenimiento · ${projectName(cobro.projectId)}`}
+                      />
+                      <MailDelCobro
+                        cobro={
+                          cobro.payment
+                            ? { kind: 'payment', id: cobro.payment.id }
+                            : { kind: 'maintenance', id: cobro.charge!.id }
+                        }
+                        projectId={cobro.projectId}
+                        facturaId={cobro.payment?.facturaId}
+                        mails={mails}
                       />
                     </div>
                   </TableCell>

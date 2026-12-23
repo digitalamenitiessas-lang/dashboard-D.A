@@ -68,6 +68,34 @@ export type CobroDelRecibo =
   | { kind: 'payment'; id: string }
   | { kind: 'maintenance'; id: string }
 
+/** Un fallo al emitir, distinto de un fallo al dibujar el PDF. */
+export class ErrorRecibo extends Error {}
+
+/**
+ * Emite (o recupera, si ya existe) el recibo de un cobro. La usan el botón
+ * de recibo y el envío por mail, que tienen que mandar el mismo papel.
+ */
+export async function emitirRecibo(cobro: CobroDelRecibo): Promise<Recibo> {
+  const supabase = createClient()
+  const { data, error } = await (cobro.kind === 'payment'
+    ? supabase.rpc('emitir_recibo', { p_payment_id: cobro.id })
+    : supabase.rpc('emitir_recibo_mantenimiento', { p_charge_id: cobro.id })
+  ).single<ReciboRow>()
+
+  if (error || !data) {
+    // Sin el paso 30 la función de mantenimiento no existe: que se
+    // entienda qué falta en vez de mostrar el error crudo de PostgREST.
+    const falta =
+      cobro.kind === 'maintenance' && error?.code === 'PGRST202'
+        ? 'Falta correr supabase/30_recibos_de_mantenimiento.sql.'
+        : null
+    throw new ErrorRecibo(
+      falta ?? error?.message ?? 'La base no devolvió el comprobante.',
+    )
+  }
+  return mapRecibo(data)
+}
+
 export function ReciboButton({
   cobro,
   concepto,
@@ -91,27 +119,7 @@ export function ReciboButton({
   async function emitir() {
     setTrabajando(true)
     try {
-      const supabase = createClient()
-      const { data, error } = await (cobro.kind === 'payment'
-        ? supabase.rpc('emitir_recibo', { p_payment_id: cobro.id })
-        : supabase.rpc('emitir_recibo_mantenimiento', { p_charge_id: cobro.id })
-      ).single<ReciboRow>()
-
-      if (error || !data) {
-        // Sin el paso 30 la función de mantenimiento no existe: que se
-        // entienda qué falta en vez de mostrar el error crudo de PostgREST.
-        const falta =
-          cobro.kind === 'maintenance' && error?.code === 'PGRST202'
-            ? 'Falta correr supabase/30_recibos_de_mantenimiento.sql.'
-            : null
-        toast.error('No se pudo emitir el recibo', {
-          description:
-            falta ?? error?.message ?? 'La base no devolvió el comprobante.',
-        })
-        return
-      }
-
-      const recibo = mapRecibo(data)
+      const recibo = await emitirRecibo(cobro)
       const destino = await entregarRecibo(recibo)
 
       if (destino === 'cancelado') return
@@ -120,6 +128,10 @@ export function ReciboButton({
           destino === 'compartido' ? 'Listo para mandar' : 'Descargado en tu equipo',
       })
     } catch (e) {
+      if (e instanceof ErrorRecibo) {
+        toast.error('No se pudo emitir el recibo', { description: e.message })
+        return
+      }
       toast.error('No se pudo generar el PDF', {
         description: e instanceof Error ? e.message : String(e),
       })
